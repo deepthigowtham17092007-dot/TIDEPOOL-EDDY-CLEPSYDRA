@@ -17,6 +17,9 @@ The center gate opens only while both vessels match their target ranges; if not,
 it stays closed and shows a hint. Opening it updates the clepsydra flow. Gate
 labels show when each gate is unavailable, ready, or open.
 
+The compact HUD keeps player swim depth, both vessel levels and targets, siphon
+drip rates, gate states, and pressure band visible during play.
+
 The central pressure dial combines vessel levels, siphon flow, and gate state.
 Its zones are safe (0-59 kPa), warning (60-79 kPa), and critical (80-100 kPa);
 the critical redline is highlighted, and opening the center gate adds

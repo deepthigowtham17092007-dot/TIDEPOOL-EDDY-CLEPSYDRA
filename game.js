@@ -26,6 +26,24 @@
   const flowValue = document.getElementById("flow-value");
   const controlStatus = document.getElementById("control-status");
   const pressureFeedback = document.getElementById("pressure-feedback");
+  const hudPlayerDepth = document.getElementById("hud-player-depth");
+  const hudPlayerDepthLabel = document.getElementById("hud-player-depth-label");
+  const hudVesselLevels = [
+    document.getElementById("hud-vessel-a-level"),
+    document.getElementById("hud-vessel-b-level")
+  ];
+  const hudVesselFlows = [
+    document.getElementById("hud-vessel-a-flow"),
+    document.getElementById("hud-vessel-b-flow")
+  ];
+  const hudGateStates = [
+    document.getElementById("hud-gate-a"),
+    document.getElementById("hud-gate-b")
+  ];
+  const hudCenterGate = document.getElementById("hud-center-gate");
+  const hudPressure = document.querySelector(".hud-pressure");
+  const hudPressureValue = document.getElementById("hud-pressure-value");
+  const hudPressureState = document.getElementById("hud-pressure-state");
   const levelReadouts = [
     document.getElementById("level-a-readout"),
     document.getElementById("level-b-readout")
@@ -177,21 +195,64 @@
     } else {
       controlStatus.textContent = `Selected: Siphon ${name}`;
     }
+    updateHud();
+  }
+
+  function getPressureState(pressure) {
+    if (pressure >= system.pressureZones.criticalMin) return "critical";
+    if (pressure > system.pressureZones.safeMax) return "warning";
+    return "safe";
+  }
+
+  function setHudText(element, value) {
+    if (element.textContent !== value) element.textContent = value;
+  }
+
+  function updateHud() {
+    const playerDepth = Math.round(
+      ((gameState.player.y - gameState.player.radius) / (height - gameState.player.radius * 2)) * 100
+    );
+    const depthLabel = playerDepth < 33 ? "NEAR SURFACE" : playerDepth > 66 ? "DEEP WATER" : "MIDWATER";
+    setHudText(hudPlayerDepth, `${playerDepth}%`);
+    setHudText(hudPlayerDepthLabel, `PLAYER · ${depthLabel}`);
+
+    for (let index = 0; index < system.vessels.length; index += 1) {
+      const vessel = system.vessels[index];
+      setHudText(hudVesselLevels[index], `${Math.floor(vessel.waterLevel)}% / ${vessel.targetWaterLevel}%`);
+      setHudText(hudVesselFlows[index], `DRIP ${system.siphons[index].flow}%`);
+      const gateState = system.gates[index].open
+        ? "open"
+        : isWithinTargetRange(index)
+          ? "ready"
+          : "locked";
+      if (hudGateStates[index].dataset.gateState !== gateState) hudGateStates[index].dataset.gateState = gateState;
+      setHudText(hudGateStates[index], `${String.fromCharCode(65 + index)} · ${gateState.toUpperCase()}`);
+    }
+
+    const centerState = system.centerGate.open
+      ? "open"
+      : isCenterGateReady()
+        ? "ready"
+        : "unavailable";
+    if (hudCenterGate.dataset.gateState !== centerState) hudCenterGate.dataset.gateState = centerState;
+    setHudText(hudCenterGate, `CENTER · ${centerState.toUpperCase()}`);
+
+    const pressureState = getPressureState(system.pressure);
+    if (hudPressure.dataset.pressureState !== pressureState) hudPressure.dataset.pressureState = pressureState;
+    setHudText(hudPressureValue, `${system.pressure} kPa`);
+    setHudText(hudPressureState, pressureState.toUpperCase());
   }
 
   function updatePressureFeedback() {
     const zones = system.pressureZones;
-    let pressureState;
+    const pressureState = getPressureState(system.pressure);
     let message;
 
-    if (system.pressure >= zones.criticalMin) {
-      pressureState = "critical";
+    if (pressureState === "critical") {
       message = `CRITICAL · Pressure limit exceeded (${zones.criticalMin} kPa).`;
-    } else if (system.pressure > zones.safeMax) {
-      pressureState = "warning";
+    } else if (pressureState === "warning") {
       message = `WARNING · Above safe pressure. Reduce drip or close a gate before ${zones.criticalMin} kPa.`;
     } else {
-      pressureState = "safe";
       message = `SAFE · Maximum safe pressure ${zones.safeMax} kPa. Redline ${zones.criticalMin} kPa.`;
     }
 
@@ -297,6 +358,7 @@
     if (targetChanged || levelChanged) {
       updateControlUi();
     }
+    updateHud();
     updatePressureFeedback();
     if (gameState.running && system.pressure >= system.pressureZones.criticalMin) {
       endGame(false, "pressure");
@@ -551,11 +613,7 @@
   }
 
   function drawPressureGauge(x, y, pressure, clepsydraFlow) {
-    const pressureBand = pressure >= system.pressureZones.criticalMin
-      ? "CRITICAL"
-      : pressure > system.pressureZones.safeMax
-        ? "WARNING"
-        : "SAFE";
+    const pressureBand = getPressureState(pressure).toUpperCase();
     const bandColor = pressureBand === "SAFE"
       ? "#72d69a"
       : pressureBand === "WARNING"
