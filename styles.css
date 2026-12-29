@@ -404,7 +404,12 @@ canvas:focus-visible {
 
 .flow-controls button[data-gate-state="unavailable"] {
   color: #b68170;
-  cursor: not-allowed;
+  cursor: pointer;
+}
+
+.flow-controls button[data-gate-state="locked"] {
+  color: #b68170;
+  cursor: pointer;
 }
 
 .flow-controls button:focus-visible,
@@ -468,6 +473,23 @@ canvas:focus-visible {
   white-space: nowrap;
 }
 
+#eddy-objective {
+  overflow: hidden;
+  color: #f0d484;
+  font-family: "DM Mono", monospace;
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#eddy-objective[data-eddy-state="active"] {
+  color: #ffe07c;
+}
+
+#eddy-objective[data-eddy-state="complete"] {
+  color: #91e4bf;
+}
+
 #pressure-feedback {
   padding: 3px 5px;
   border-left: 2px solid #72d69a;
@@ -494,7 +516,7 @@ canvas:focus-visible {
   color: #729393;
   font-family: "DM Mono", monospace;
   font-size: 8px;
-  white-space: nowrap;
+  line-height: 1.3;
 }
 
 #continue-level-button {
@@ -812,6 +834,10 @@ kbd {
     text-align: center;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  #eddy-objective {
+    flex-basis: 100%;
   }
 
   #control-help {

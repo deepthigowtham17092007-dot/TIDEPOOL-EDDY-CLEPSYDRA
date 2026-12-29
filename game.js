@@ -34,6 +34,7 @@
   const flowLabel = document.getElementById("flow-label");
   const flowValue = document.getElementById("flow-value");
   const controlStatus = document.getElementById("control-status");
+  const eddyObjective = document.getElementById("eddy-objective");
   const controlHelp = document.getElementById("control-help");
   const pressureFeedback = document.getElementById("pressure-feedback");
   const hudPlayerDepth = document.getElementById("hud-player-depth");
@@ -68,6 +69,7 @@
   const height = canvas.height;
   const keys = new Set();
   const moonEddyColors = ["#ffb6d2", "#ffe07c", "#a9d8ff"];
+  const eddyTuningThreshold = 0.12;
   const levelSettings = {
     1: {
       name: "The Calm Cove",
@@ -108,6 +110,7 @@
       siphons: [{ flow: 30 }, { flow: 25 }],
       gates: [{ open: false }, { open: false }],
       eddies: [],
+      eddyTuned: [],
       centerGate: { open: false },
       clepsydraFlow: 0,
       pressure: 50,
@@ -160,6 +163,7 @@
     system.siphons = settings.flows.map((flow) => ({ flow }));
     system.gates = settings.levels.map(() => ({ open: false }));
     system.eddies = (settings.eddies || []).map(({ phaseOffset }) => ({ phaseOffset }));
+    system.eddyTuned = system.eddies.map(() => false);
     system.centerGate.open = false;
     system.clepsydraFlow = 0;
     system.pressure = 50;
@@ -181,7 +185,10 @@
       return;
     }
 
-    gameState.tutorial.step = !gameState.tutorial.flowAdjusted
+    const tuningStarted = level === 2
+      ? system.eddyTuned.some(Boolean)
+      : gameState.tutorial.flowAdjusted;
+    gameState.tutorial.step = !tuningStarted
       ? 1
       : isCenterGateReady()
         ? 3
@@ -191,18 +198,18 @@
     const instruction = gameState.tutorial.step === 1
       ? compact
         ? level === 2
-          ? "Step 1: eddies PUSH water up and PULL it down."
+          ? "Step 1: select each siphon and adjust during its active eddy."
           : "Step 1: change a siphon drip rate."
         : level === 2
-          ? `Step 1: adjust a drip. Moon eddies loop every ${settings.eddyPeriod}s; PUSH raises and PULL lowers nearby vessels.`
+          ? `Step 1: select each node and adjust its drip during an active eddy. The ${settings.eddyPeriod}s loop shows PUSH or PULL and raises or lowers nearby water.`
           : `Step 1: change a siphon drip with the slider or [ and ]. Target: ${settings.target}% ±${settings.tolerance}%.`
       : gameState.tutorial.step === 2
         ? compact
           ? level === 2
-            ? `Step 2: match all ${system.vessels.length} targets; watch eddy PUSH/PULL.`
+            ? `Step 2: tune remaining eddies; match all ${system.vessels.length} targets.`
             : `Step 2: match all ${system.vessels.length} vessels to ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
           : level === 2
-            ? `Step 2: match every vessel to ${settings.target}% ±${settings.tolerance}%. Follow each eddy along its channel; its label previews the push or pull.`
+            ? `Step 2: tune every siphon during its own eddy pass, then match all vessels to ${settings.target}% ±${settings.tolerance}%.`
             : `Step 2: adjust each drip until all ${system.vessels.length} vessels reach ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
         : compact
           ? level === 2
@@ -229,7 +236,9 @@
     const name = String.fromCharCode(65 + system.selectedSiphon);
     systemHud.dataset.vesselCount = String(system.vessels.length);
     document.querySelector(".flow-controls").dataset.vesselCount = String(system.vessels.length);
-    controlHelp.textContent = `Canvas: ${system.vessels.map((_, index) => index + 1).join("/")} select · [ ] drip · C center gate`;
+    controlHelp.textContent = gameState.currentLevel === 2
+      ? "Canvas: 1/2/3 nodes · [ ] flow · G gate · C center"
+      : "Canvas: 1/2 nodes · [ ] flow · G gate · C center";
     updateLevelReadouts();
     for (let index = 0; index < siphonButtons.length; index += 1) {
       const active = index < system.vessels.length;
@@ -249,8 +258,10 @@
       const gateName = String.fromCharCode(65 + index);
       const isOpen = system.gates[index].open;
       const targetReached = isWithinTargetRange(index);
-      gateButtons[index].textContent = `Gate ${gateName}: ${isOpen ? "Open" : "Closed"}`;
-      gateButtons[index].disabled = !isOpen && !targetReached;
+      const gateStatus = isOpen ? "Open" : targetReached ? "Ready" : "Locked";
+      gateButtons[index].textContent = `Gate ${gateName}: ${gateStatus}`;
+      gateButtons[index].disabled = false;
+      gateButtons[index].dataset.gateState = gateStatus.toLowerCase();
       gateButtons[index].setAttribute("aria-pressed", String(isOpen));
       gateButtons[index].setAttribute("aria-label", isOpen
         ? `Gate ${gateName} is open`
@@ -270,11 +281,15 @@
       ? "Center gate is open"
       : centerReady
         ? "Center gate is ready to open"
-        : `Center gate unavailable; match all ${system.vessels.length} vessel target ranges to open`);
+        : `Center gate unavailable; ${getCenterGateRequirementMessage()}`);
     centerGateButton.dataset.selected = String(system.selectedControl.type === "centerGate");
 
     if (system.selectedControl.type === "centerGate") {
-      controlStatus.textContent = `Center gate ${system.centerGate.open ? "open" : centerReady ? "ready" : "unavailable"} · all ${system.vessels.length} targets must match`;
+      controlStatus.textContent = system.centerGate.open
+        ? "Center gate open"
+        : centerReady
+          ? "Center gate ready to open"
+          : getCenterGateRequirementMessage();
     } else if (system.selectedControl.type === "gate") {
       const vessel = system.vessels[system.selectedSiphon];
       controlStatus.textContent = system.gates[system.selectedSiphon].open
@@ -345,6 +360,31 @@
     if (hudPressure.dataset.pressureState !== pressureState) hudPressure.dataset.pressureState = pressureState;
     setHudText(hudPressureValue, `${system.pressure} kPa`);
     setHudText(hudPressureState, pressureState.toUpperCase());
+    updateEddyObjective();
+  }
+
+  function updateEddyObjective() {
+    const active = gameState.currentLevel === 2;
+    eddyObjective.hidden = !active;
+    if (!active) return;
+
+    const eddies = getMoonEddyStates();
+    const tunedCount = system.eddyTuned.filter(Boolean).length;
+    const statuses = system.vessels.map((_, index) => {
+      const name = String.fromCharCode(65 + index);
+      if (system.eddyTuned[index]) return `${name} DONE`;
+      if (eddies[index].influence >= eddyTuningThreshold) {
+        return `${name} ${index === system.selectedSiphon ? "ADJUST NOW" : "PASSING"}`;
+      }
+      return `${name} WAIT`;
+    });
+    const objective = `EDDY TUNING ${tunedCount}/${system.vessels.length} · ${statuses.join(" · ")}`;
+    setHudText(eddyObjective, objective);
+    eddyObjective.dataset.eddyState = tunedCount === system.vessels.length
+      ? "complete"
+      : eddies[system.selectedSiphon].influence >= eddyTuningThreshold
+        ? "active"
+        : "waiting";
   }
 
   function updatePressureFeedback() {
@@ -383,6 +423,12 @@
     siphon.flow = Math.max(0, Math.min(100, Number(value)));
     if (gameState.running && siphon.flow !== previousFlow) {
       gameState.tutorial.flowAdjusted = true;
+      if (gameState.currentLevel === 2) {
+        const eddy = getMoonEddyStates()[system.selectedSiphon];
+        if (eddy && eddy.influence >= eddyTuningThreshold) {
+          system.eddyTuned[system.selectedSiphon] = true;
+        }
+      }
       updateTutorialProgress();
     }
     system.selectedControl = { type: "flow", index: system.selectedSiphon };
@@ -399,14 +445,27 @@
   }
 
   function isCenterGateReady() {
-    return system.vessels.every((_, index) => isWithinTargetRange(index));
+    const vesselsReady = system.vessels.every((_, index) => isWithinTargetRange(index));
+    const eddiesTuned = gameState.currentLevel !== 2
+      || (system.eddyTuned.length === system.vessels.length && system.eddyTuned.every(Boolean));
+    return vesselsReady && eddiesTuned;
+  }
+
+  function getCenterGateRequirementMessage() {
+    const vesselsReady = system.vessels.every((_, index) => isWithinTargetRange(index));
+    if (!vesselsReady) return `match all ${system.vessels.length} vessel target ranges to open`;
+    if (gameState.currentLevel === 2) {
+      const tunedCount = system.eddyTuned.filter(Boolean).length;
+      return `adjust each siphon during its active eddy (${tunedCount}/${system.vessels.length} tuned) to open`;
+    }
+    return "match all vessel target ranges to open";
   }
 
   function toggleCenterGate() {
     if (!system.centerGate.open && !isCenterGateReady()) {
       system.selectedControl = { type: "centerGate", index: 0 };
       updateControlUi();
-      controlStatus.textContent = `Fill all ${system.vessels.length} vessels to target range to open the center gate.`;
+      controlStatus.textContent = getCenterGateRequirementMessage();
       return;
     }
 
@@ -1094,6 +1153,27 @@
     drawSchematicLabel(label, labelPositions[eddy.index].x, labelPositions[eddy.index].y);
   }
 
+  function drawEddyActiveMarker(eddy, vessel) {
+    const color = moonEddyColors[eddy.index];
+    context.save();
+    context.strokeStyle = color;
+    context.lineWidth = 2;
+    context.globalAlpha = 0.9;
+    context.setLineDash([5, 4]);
+    context.shadowColor = color;
+    context.shadowBlur = 10;
+    context.beginPath();
+    context.arc(vessel.x, vessel.y + 4, 53, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+
+    drawSchematicLabel(
+      `EDDY ${String.fromCharCode(65 + eddy.index)} ACTIVE · ADJUST`,
+      vessel.x,
+      vessel.y - 64
+    );
+  }
+
   function drawThreeVesselSchematic(layout) {
     context.save();
     context.fillStyle = "rgba(12, 72, 76, 0.35)";
@@ -1135,6 +1215,11 @@
     drawSchematicLabel("CLEPSYDRA BASIN", width * 0.74, layout.basinY + 3);
     layout.vesselNodes.forEach((node, index) => {
       drawVessel(node.x, node.y, `SIPHON ${String.fromCharCode(65 + index)}`, index);
+    });
+    moonEddies.forEach((eddy) => {
+      if (!system.eddyTuned[eddy.index] && eddy.influence >= eddyTuningThreshold) {
+        drawEddyActiveMarker(eddy, layout.vesselNodes[eddy.index]);
+      }
     });
     layout.sideGates.forEach((gate, index) => {
       drawGate(gate.x, gate.y, index);
@@ -1473,6 +1558,11 @@
       if (key === "]" || key === "=" || key === "+") {
         event.preventDefault();
         adjustFlow(5);
+        return;
+      }
+      if (key === "g") {
+        event.preventDefault();
+        toggleGate(system.selectedSiphon);
         return;
       }
       if (key === "c") {

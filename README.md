@@ -12,10 +12,14 @@ browser; no install or build step is required.
   lesson at 65% (±1%) with three connected vessels, each with a siphon and gate.
 - Level 2 adds three marked moon eddies on the vessel channels. Their paths
   repeat every 18 seconds with staggered phases: `PUSH` raises nearby water and
-  `PULL` draws it down, so watch each eddy label while balancing its vessel.
+  `PULL` draws it down. Select each vessel and change its siphon while its own
+  eddy is active; all three timed adjustments are required before the center
+  gate can open.
 - Select vessels with the on-screen controls or canvas keys `1`, `2`, and `3`
   (Level 1 uses only `1` and `2`). Adjust the selected siphon with `[` and `]`,
-  then match every active vessel before opening the center gate.
+  use `G` for that vessel's gate and `C` for the center gate, then match every
+  active vessel. Tab through the buttons and slider to operate them without a
+  mouse.
 - **Restart Level** stays available during both levels; press `R` for the same
   instant restart. The Continue option appears only after Level 1 is won.
 
