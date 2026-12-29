@@ -18,7 +18,7 @@
         <p class="tagline">SHELTERED COVE <span aria-hidden="true">·</span> PEARL RUN</p>
       </header>
 
-      <section class="game-card" aria-label="The Pearl Run game">
+      <section class="game-card" aria-label="The Pearl Run game and cove controls">
         <div class="game-heading">
           <div>
             <p class="eyebrow">THE PEARL RUN</p>
@@ -32,7 +32,7 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" width="960" height="540" aria-label="Pearl Run game with a labeled main basin, two vessels, connecting channels, pressure gauge, pearls, and jellyfish">
+          <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-describedby="control-help" aria-label="Pearl Run game with a main basin, two selectable siphons, connecting channels, gates, pressure gauge, pearls, and jellyfish">
             Your browser does not support the HTML canvas element.
           </canvas>
           <div class="game-overlay" id="game-overlay">
@@ -44,6 +44,25 @@
               <button id="start-button" type="button">Start the dive <span aria-hidden="true">→</span></button>
               <p class="key-hint">Move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys</p>
             </div>
+          </div>
+        </div>
+        <div class="flow-controls" aria-label="Siphon and gate controls">
+          <div class="siphon-picker" role="group" aria-label="Select a siphon">
+            <button id="siphon-a-select" type="button" aria-pressed="true">Siphon A</button>
+            <button id="siphon-b-select" type="button" aria-pressed="false">Siphon B</button>
+          </div>
+          <label class="flow-adjust" for="flow-range">
+            <span id="flow-label">FLOW · SIPHON A</span>
+            <input id="flow-range" type="range" min="0" max="100" step="5" value="55">
+            <output id="flow-value" for="flow-range">55%</output>
+          </label>
+          <div class="gate-toggles" role="group" aria-label="Open or close a gate">
+            <button id="gate-a-toggle" type="button" aria-pressed="true" data-selected="false">Gate A: Open</button>
+            <button id="gate-b-toggle" type="button" aria-pressed="true" data-selected="false">Gate B: Open</button>
+          </div>
+          <div class="control-readout">
+            <span id="control-status" aria-live="polite">Selected: Siphon A</span>
+            <span id="control-help">Canvas: 1/2 select · [ ] flow · G gate</span>
           </div>
         </div>
       </section>

@@ -83,7 +83,7 @@ kbd {
   display: grid;
   min-height: 0;
   flex: 1 1 auto;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
   border: 1px solid rgba(175, 216, 192, 0.22);
   border-radius: 14px;
@@ -152,6 +152,115 @@ canvas {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+canvas:focus-visible {
+  outline: 3px solid #f0dfab;
+  outline-offset: -4px;
+}
+
+.flow-controls {
+  display: grid;
+  grid-template-columns: auto minmax(150px, 1fr) auto minmax(155px, auto);
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid rgba(175, 216, 192, 0.18);
+  background: #0c2b37;
+}
+
+.siphon-picker,
+.gate-toggles {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.flow-controls button {
+  min-height: 31px;
+  padding: 6px 9px;
+  border: 1px solid rgba(151, 201, 193, 0.2);
+  border-radius: 6px;
+  background: rgba(3, 21, 29, 0.5);
+  color: #b6ceca;
+  cursor: pointer;
+  font-family: "DM Mono", monospace;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.flow-controls button:hover,
+.flow-controls button:focus-visible {
+  border-color: #9cdbc0;
+  color: #edfaee;
+}
+
+.flow-controls button:focus-visible,
+#flow-range:focus-visible {
+  outline: 2px solid #f0dfab;
+  outline-offset: 2px;
+}
+
+.siphon-picker button[aria-pressed="true"] {
+  border-color: #8be0bf;
+  background: rgba(67, 144, 120, 0.28);
+  color: #e6f4df;
+}
+
+.gate-toggles button[data-selected="true"] {
+  border-color: #f0d496;
+  color: #fff0c3;
+}
+
+.gate-toggles button[aria-pressed="false"] {
+  color: #f1a08a;
+}
+
+.flow-adjust {
+  display: grid;
+  grid-template-columns: auto minmax(50px, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  color: #90b0ad;
+  font-family: "DM Mono", monospace;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+#flow-range {
+  width: 100%;
+  min-width: 50px;
+  margin: 0;
+  accent-color: #75d9bc;
+  cursor: ew-resize;
+}
+
+#flow-value {
+  min-width: 31px;
+  color: #e3f0d6;
+  text-align: right;
+}
+
+.control-readout {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+#control-status {
+  overflow: hidden;
+  color: #e5efd9;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#control-help {
+  color: #729393;
+  font-family: "DM Mono", monospace;
+  font-size: 8px;
+  white-space: nowrap;
 }
 
 .game-overlay {
@@ -273,6 +382,42 @@ kbd {
     padding: 9px 11px;
   }
 
+  .flow-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "pick gates"
+      "flow flow"
+      "status status";
+    gap: 7px;
+    padding: 8px;
+  }
+
+  .siphon-picker {
+    grid-area: pick;
+  }
+
+  .flow-adjust {
+    grid-area: flow;
+  }
+
+  .gate-toggles {
+    grid-area: gates;
+  }
+
+  .control-readout {
+    grid-area: status;
+    align-items: center;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .flow-controls button {
+    min-height: 29px;
+    padding: 5px 7px;
+    font-size: 8px;
+  }
+
   .game-stats {
     justify-content: flex-start;
     gap: 5px;
@@ -338,6 +483,18 @@ kbd {
     min-height: 56px;
     padding-top: 6px;
     padding-bottom: 6px;
+  }
+
+  .flow-controls {
+    gap: 4px 7px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+
+  .flow-controls button {
+    min-height: 25px;
+    padding-top: 3px;
+    padding-bottom: 3px;
   }
 
   .overlay-card {

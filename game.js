@@ -12,19 +12,42 @@
   const pearlCount = document.getElementById("pearl-count");
   const livesCount = document.getElementById("lives-count");
   const timeCount = document.getElementById("time-count");
+  const siphonButtons = [
+    document.getElementById("siphon-a-select"),
+    document.getElementById("siphon-b-select")
+  ];
+  const gateButtons = [
+    document.getElementById("gate-a-toggle"),
+    document.getElementById("gate-b-toggle")
+  ];
+  const flowRange = document.getElementById("flow-range");
+  const flowLabel = document.getElementById("flow-label");
+  const flowValue = document.getElementById("flow-value");
+  const controlStatus = document.getElementById("control-status");
 
   const width = canvas.width;
   const height = canvas.height;
   const keys = new Set();
-  const player = { x: 100, y: 270, radius: 17, speed: 245, invulnerable: 0 };
-  const pearls = [];
-  const jellyfish = [];
-  let collected = 0;
-  let lives = 3;
-  let timeLeft = 60;
-  let running = false;
-  let lastFrame = 0;
-  let elapsed = 0;
+  const gameState = {
+    player: { x: 100, y: 270, radius: 17, speed: 245, invulnerable: 0 },
+    pearls: [],
+    jellyfish: [],
+    collected: 0,
+    lives: 3,
+    timeLeft: 60,
+    running: false,
+    lastFrame: 0,
+    elapsed: 0,
+    system: {
+      vessels: [{ waterLevel: 55 }, { waterLevel: 45 }],
+      siphons: [{ flow: 55 }, { flow: 45 }],
+      gates: [{ open: true }, { open: true }],
+      pressure: 50,
+      selectedSiphon: 0,
+      selectedControl: { type: "siphon", index: 0 }
+    }
+  };
+  const system = gameState.system;
 
   const bubbles = Array.from({ length: 24 }, (_, index) => ({
     x: (index * 173 + 45) % width,
@@ -38,9 +61,9 @@
   }
 
   function placePearls() {
-    pearls.length = 0;
+    gameState.pearls.length = 0;
     for (let index = 0; index < 8; index += 1) {
-      pearls.push({
+      gameState.pearls.push({
         x: randomBetween(70, width - 70),
         y: randomBetween(80, height - 55),
         phase: randomBetween(0, Math.PI * 2),
@@ -50,9 +73,9 @@
   }
 
   function placeJellyfish() {
-    jellyfish.length = 0;
+    gameState.jellyfish.length = 0;
     for (let index = 0; index < 4; index += 1) {
-      jellyfish.push({
+      gameState.jellyfish.push({
         x: randomBetween(180, width - 60),
         y: randomBetween(85, height - 95),
         phase: randomBetween(0, Math.PI * 2),
@@ -64,22 +87,96 @@
   }
 
   function resetGame() {
-    collected = 0;
-    lives = 3;
-    timeLeft = 60;
-    elapsed = 0;
-    player.x = 100;
-    player.y = height / 2;
-    player.invulnerable = 0;
+    gameState.collected = 0;
+    gameState.lives = 3;
+    gameState.timeLeft = 60;
+    gameState.elapsed = 0;
+    gameState.player.x = 100;
+    gameState.player.y = height / 2;
+    gameState.player.invulnerable = 0;
     placePearls();
     placeJellyfish();
     updateStats();
   }
 
   function updateStats() {
-    pearlCount.textContent = `${collected} / 8`;
-    livesCount.textContent = String(lives);
-    timeCount.textContent = String(Math.ceil(timeLeft));
+    pearlCount.textContent = `${gameState.collected} / 8`;
+    livesCount.textContent = String(gameState.lives);
+    timeCount.textContent = String(Math.ceil(gameState.timeLeft));
+  }
+
+  function updateControlUi() {
+    const name = String.fromCharCode(65 + system.selectedSiphon);
+    for (let index = 0; index < siphonButtons.length; index += 1) {
+      siphonButtons[index].setAttribute("aria-pressed", String(index === system.selectedSiphon));
+    }
+
+    flowRange.value = String(system.siphons[system.selectedSiphon].flow);
+    flowLabel.textContent = `FLOW · SIPHON ${name}`;
+    flowValue.textContent = `${system.siphons[system.selectedSiphon].flow}%`;
+
+    for (let index = 0; index < gateButtons.length; index += 1) {
+      const gateName = String.fromCharCode(65 + index);
+      const isOpen = system.gates[index].open;
+      gateButtons[index].textContent = `Gate ${gateName}: ${isOpen ? "Open" : "Closed"}`;
+      gateButtons[index].setAttribute("aria-pressed", String(isOpen));
+      gateButtons[index].setAttribute("aria-label", `Gate ${gateName} is ${isOpen ? "open" : "closed"}`);
+      gateButtons[index].dataset.selected = String(system.selectedControl.type === "gate" && system.selectedControl.index === index);
+    }
+
+    if (system.selectedControl.type === "gate") {
+      controlStatus.textContent = `Selected: Gate ${name} · Siphon ${name}`;
+    } else if (system.selectedControl.type === "flow") {
+      controlStatus.textContent = `Adjusting flow: Siphon ${name}`;
+    } else {
+      controlStatus.textContent = `Selected: Siphon ${name}`;
+    }
+  }
+
+  function selectControl(type, index) {
+    system.selectedSiphon = index;
+    system.selectedControl = { type, index };
+    updateControlUi();
+  }
+
+  function adjustFlow(amount) {
+    const siphon = system.siphons[system.selectedSiphon];
+    const nextFlow = Math.max(0, Math.min(100, siphon.flow + amount));
+    siphon.flow = Math.round(nextFlow / 5) * 5;
+    system.selectedControl = { type: "flow", index: system.selectedSiphon };
+    updateControlUi();
+  }
+
+  function setFlow(value) {
+    system.siphons[system.selectedSiphon].flow = Math.max(0, Math.min(100, Number(value)));
+    system.selectedControl = { type: "flow", index: system.selectedSiphon };
+    updateControlUi();
+  }
+
+  function toggleGate(index) {
+    system.gates[index].open = !system.gates[index].open;
+    selectControl("gate", index);
+  }
+
+  function getEffectiveFlow(index) {
+    return system.gates[index].open && system.vessels[index].waterLevel > 0
+      ? system.siphons[index].flow
+      : 0;
+  }
+
+  function updateSystemState(delta) {
+    for (let index = 0; index < system.vessels.length; index += 1) {
+      const vessel = system.vessels[index];
+      if (gameState.running) {
+        vessel.waterLevel = Math.max(0, vessel.waterLevel - getEffectiveFlow(index) * 0.006 * delta);
+      }
+    }
+
+    let totalFlow = 0;
+    for (let index = 0; index < system.siphons.length; index += 1) {
+      totalFlow += getEffectiveFlow(index);
+    }
+    system.pressure = Math.round(totalFlow / system.siphons.length);
   }
 
   function showOverlay(kind) {
@@ -97,19 +194,21 @@
   function startGame() {
     resetGame();
     overlay.hidden = true;
-    running = true;
-    lastFrame = performance.now();
+    gameState.running = true;
+    gameState.lastFrame = performance.now();
+    canvas.focus();
   }
 
   function endGame(won) {
-    running = false;
+    gameState.running = false;
     showOverlay(won ? "win" : "lose");
+    startButton.focus();
   }
 
   function update(delta) {
-    elapsed += delta;
-    timeLeft = Math.max(0, timeLeft - delta);
-    player.invulnerable = Math.max(0, player.invulnerable - delta);
+    gameState.elapsed += delta;
+    gameState.timeLeft = Math.max(0, gameState.timeLeft - delta);
+    gameState.player.invulnerable = Math.max(0, gameState.player.invulnerable - delta);
 
     let moveX = 0;
     let moveY = 0;
@@ -119,26 +218,26 @@
     if (keys.has("ArrowDown") || keys.has("s")) moveY += 1;
     const magnitude = Math.hypot(moveX, moveY) || 1;
 
-    player.x = Math.max(player.radius, Math.min(width - player.radius, player.x + (moveX / magnitude) * player.speed * delta));
-    player.y = Math.max(player.radius, Math.min(height - player.radius, player.y + (moveY / magnitude) * player.speed * delta));
+    gameState.player.x = Math.max(gameState.player.radius, Math.min(width - gameState.player.radius, gameState.player.x + (moveX / magnitude) * gameState.player.speed * delta));
+    gameState.player.y = Math.max(gameState.player.radius, Math.min(height - gameState.player.radius, gameState.player.y + (moveY / magnitude) * gameState.player.speed * delta));
 
-    for (const pearl of pearls) {
-      if (!pearl.collected && Math.hypot(player.x - pearl.x, player.y - pearl.y) < player.radius + 13) {
+    for (const pearl of gameState.pearls) {
+      if (!pearl.collected && Math.hypot(gameState.player.x - pearl.x, gameState.player.y - pearl.y) < gameState.player.radius + 13) {
         pearl.collected = true;
-        collected += 1;
+        gameState.collected += 1;
       }
     }
 
-    for (const jelly of jellyfish) {
+    for (const jelly of gameState.jellyfish) {
       jelly.x += jelly.direction * jelly.speed * delta;
-      jelly.y += Math.sin(elapsed * 1.6 + jelly.phase) * 14 * delta;
+      jelly.y += Math.sin(gameState.elapsed * 1.6 + jelly.phase) * 14 * delta;
       if (jelly.x < 35 || jelly.x > width - 35) jelly.direction *= -1;
 
-      if (player.invulnerable === 0 && Math.hypot(player.x - jelly.x, player.y - jelly.y) < player.radius + jelly.radius * 0.7) {
-        lives -= 1;
-        player.invulnerable = 1.2;
-        player.x = Math.max(player.radius, player.x - 26);
-        if (lives <= 0) {
+      if (gameState.player.invulnerable === 0 && Math.hypot(gameState.player.x - jelly.x, gameState.player.y - jelly.y) < gameState.player.radius + jelly.radius * 0.7) {
+        gameState.lives -= 1;
+        gameState.player.invulnerable = 1.2;
+        gameState.player.x = Math.max(gameState.player.radius, gameState.player.x - 26);
+        if (gameState.lives <= 0) {
           updateStats();
           endGame(false);
           return;
@@ -147,8 +246,8 @@
     }
 
     updateStats();
-    if (collected === 8) endGame(true);
-    else if (timeLeft <= 0) endGame(false);
+    if (gameState.collected === 8) endGame(true);
+    else if (gameState.timeLeft <= 0) endGame(false);
   }
 
   function drawTidepool(x, y, radiusX, radiusY) {
@@ -193,12 +292,18 @@
     context.restore();
   }
 
-  function drawVessel(x, y, name) {
+  function drawVessel(x, y, name, index) {
+    const isSelected = system.selectedSiphon === index;
+    const waterLevel = system.vessels[index].waterLevel;
     context.save();
     context.lineJoin = "round";
-    context.fillStyle = "rgba(17, 69, 73, 0.92)";
-    context.strokeStyle = "rgba(225, 233, 196, 0.92)";
-    context.lineWidth = 3;
+    context.fillStyle = isSelected ? "rgba(25, 95, 92, 0.98)" : "rgba(17, 69, 73, 0.92)";
+    context.strokeStyle = isSelected ? "#fff0ab" : "rgba(225, 233, 196, 0.92)";
+    context.lineWidth = isSelected ? 4 : 3;
+    if (isSelected) {
+      context.shadowColor = "rgba(255, 227, 155, 0.8)";
+      context.shadowBlur = 12;
+    }
     context.beginPath();
     context.moveTo(x - 20, y - 42);
     context.lineTo(x + 20, y - 42);
@@ -209,13 +314,48 @@
     context.quadraticCurveTo(x - 38, y + 6, x - 17, y - 25);
     context.closePath();
     context.fill();
-    context.stroke();
 
-    context.strokeStyle = "rgba(210, 243, 206, 0.8)";
+    context.save();
+    context.beginPath();
+    context.moveTo(x - 15, y - 38);
+    context.lineTo(x + 15, y - 38);
+    context.lineTo(x + 13, y - 24);
+    context.quadraticCurveTo(x + 34, y + 6, x + 27, y + 30);
+    context.quadraticCurveTo(x + 24, y + 44, x, y + 45);
+    context.quadraticCurveTo(x - 24, y + 44, x - 27, y + 30);
+    context.quadraticCurveTo(x - 34, y + 6, x - 13, y - 24);
+    context.closePath();
+    context.clip();
+
+    const surfaceY = y + 41 - (waterLevel / 100) * 76;
+    const waterFill = context.createLinearGradient(0, surfaceY, 0, y + 48);
+    waterFill.addColorStop(0, "#88d9c0");
+    waterFill.addColorStop(1, "#347f80");
+    context.fillStyle = waterFill;
+    context.fillRect(x - 40, surfaceY, 80, y + 50 - surfaceY);
+    context.strokeStyle = "rgba(220, 255, 222, 0.86)";
     context.lineWidth = 2;
     context.beginPath();
-    context.moveTo(x - 25, y + 12);
-    context.quadraticCurveTo(x, y + 6, x + 25, y + 12);
+    context.moveTo(x - 27, surfaceY);
+    context.quadraticCurveTo(x, surfaceY - 5, x + 27, surfaceY);
+    context.stroke();
+    context.font = "600 8px 'DM Mono', monospace";
+    context.textAlign = "center";
+    context.fillStyle = "#f0f3d9";
+    context.fillText(`${Math.round(waterLevel)}%`, x, y + 35);
+    context.restore();
+
+    context.strokeStyle = isSelected ? "#fff0ab" : "rgba(225, 233, 196, 0.92)";
+    context.lineWidth = isSelected ? 4 : 3;
+    context.beginPath();
+    context.moveTo(x - 20, y - 42);
+    context.lineTo(x + 20, y - 42);
+    context.lineTo(x + 17, y - 25);
+    context.quadraticCurveTo(x + 38, y + 6, x + 31, y + 32);
+    context.quadraticCurveTo(x + 28, y + 48, x, y + 49);
+    context.quadraticCurveTo(x - 28, y + 48, x - 31, y + 32);
+    context.quadraticCurveTo(x - 38, y + 6, x - 17, y - 25);
+    context.closePath();
     context.stroke();
 
     context.strokeStyle = "#e1c995";
@@ -229,7 +369,7 @@
     drawSchematicLabel(name, x, y - 69);
   }
 
-  function drawPressureGauge(x, y) {
+  function drawPressureGauge(x, y, pressure) {
     context.save();
     context.fillStyle = "rgba(8, 43, 52, 0.96)";
     context.strokeStyle = "#e8d5a5";
@@ -255,7 +395,7 @@
       context.stroke();
     }
 
-    const needleAngle = Math.PI * 1.17;
+    const needleAngle = Math.PI * (0.78 + (pressure / 100) * 1.44);
     context.strokeStyle = "#cb6e50";
     context.lineWidth = 3;
     context.lineCap = "round";
@@ -274,11 +414,11 @@
     context.font = "500 9px 'DM Mono', monospace";
     context.textAlign = "center";
     context.fillStyle = "#e4edcf";
-    context.fillText("kPa", x, y + 57);
+    context.fillText(`${pressure} kPa`, x, y + 57);
     context.restore();
   }
 
-  function drawSystemSchematic() {
+  function getSchematicLayout() {
     const basinX = width * 0.5;
     const basinY = height * 0.65;
     const basinRadiusX = width * 0.205;
@@ -288,6 +428,81 @@
     const rightVesselX = width * 0.83;
     const basinLeft = basinX - basinRadiusX + 8;
     const basinRight = basinX + basinRadiusX - 8;
+    return {
+      basinX,
+      basinY,
+      basinRadiusX,
+      basinRadiusY,
+      vesselY,
+      leftVesselX,
+      rightVesselX,
+      basinLeft,
+      basinRight,
+      leftGateX: (leftVesselX + 34 + basinLeft) / 2,
+      rightGateX: (basinRight + rightVesselX - 34) / 2
+    };
+  }
+
+  function drawFlowParticles(index, startX, endX, y) {
+    const flow = getEffectiveFlow(index);
+    if (flow === 0) return;
+
+    const particleCount = Math.ceil(flow / 25);
+    for (let particle = 0; particle < particleCount; particle += 1) {
+      let progress = (gameState.elapsed * flow * 0.003 + particle / particleCount) % 1;
+      if (index === 1) progress = 1 - progress;
+      const x = startX + (endX - startX) * progress;
+      context.fillStyle = index === system.selectedSiphon ? "#fff0ab" : "#b7f4df";
+      context.beginPath();
+      context.arc(x, y, 2.5, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  function drawGate(x, y, index) {
+    const gate = system.gates[index];
+    const isSelected = system.selectedControl.type === "gate" && system.selectedControl.index === index;
+    const name = String.fromCharCode(65 + index);
+    context.save();
+    context.fillStyle = gate.open ? "#245d5c" : "#a65c4c";
+    context.strokeStyle = isSelected ? "#fff0ab" : "#e4d3a6";
+    context.lineWidth = isSelected ? 3 : 2;
+    context.beginPath();
+    context.roundRect(x - 12, y - 15, 24, 30, 5);
+    context.fill();
+    context.stroke();
+
+    context.strokeStyle = "#f4eacb";
+    context.lineWidth = 4;
+    context.lineCap = "round";
+    context.beginPath();
+    if (gate.open) {
+      context.moveTo(x - 5, y + 8);
+      context.lineTo(x + 5, y - 8);
+    } else {
+      context.moveTo(x, y - 8);
+      context.lineTo(x, y + 8);
+    }
+    context.stroke();
+    context.restore();
+
+    drawSchematicLabel(`GATE ${name} ${gate.open ? "OPEN" : "CLOSED"}`, x, y - 31);
+  }
+
+  function drawSystemSchematic() {
+    const {
+      basinX,
+      basinY,
+      basinRadiusX,
+      basinRadiusY,
+      vesselY,
+      leftVesselX,
+      rightVesselX,
+      basinLeft,
+      basinRight,
+      leftGateX,
+      rightGateX
+    } = getSchematicLayout();
 
     context.save();
     context.fillStyle = "rgba(12, 72, 76, 0.35)";
@@ -323,10 +538,15 @@
     context.stroke();
     context.restore();
 
+    drawFlowParticles(0, leftVesselX + 34, basinLeft, vesselY);
+    drawFlowParticles(1, rightVesselX - 34, basinRight, vesselY);
     drawSchematicLabel("MAIN WATER BASIN", basinX, basinY - basinRadiusY + 21);
-    drawVessel(leftVesselX, vesselY, "VESSEL A");
-    drawVessel(rightVesselX, vesselY, "VESSEL B");
-    drawPressureGauge(basinX, basinY + 8);
+    drawVessel(leftVesselX, vesselY, "SIPHON A", 0);
+    drawVessel(rightVesselX, vesselY, "SIPHON B", 1);
+    drawGate(leftGateX, vesselY, 0);
+    drawGate(rightGateX, vesselY, 1);
+
+    drawPressureGauge(basinX, basinY + 8, system.pressure);
   }
 
   function drawBackground() {
@@ -340,7 +560,7 @@
     context.save();
     context.globalAlpha = 0.1;
     for (let index = 0; index < 5; index += 1) {
-      const x = ((index * 245 + elapsed * (8 + index * 2)) % (width + 200)) - 100;
+      const x = ((index * 245 + gameState.elapsed * (8 + index * 2)) % (width + 200)) - 100;
       context.fillStyle = "#e0e9b9";
       context.beginPath();
       context.moveTo(x, 0);
@@ -416,7 +636,7 @@
     drawSystemSchematic();
 
     for (const glint of bubbles) {
-      const y = glint.y + Math.sin(elapsed * 1.5 + glint.phase) * 2;
+      const y = glint.y + Math.sin(gameState.elapsed * 1.5 + glint.phase) * 2;
       context.strokeStyle = "rgba(226, 249, 218, 0.28)";
       context.lineWidth = 1.3;
       context.beginPath();
@@ -426,7 +646,7 @@
 
     for (let index = 0; index < 10; index += 1) {
       const x = index * 104 + 24;
-      const sway = Math.sin(elapsed * 1.3 + index) * 5;
+      const sway = Math.sin(gameState.elapsed * 1.3 + index) * 5;
       context.strokeStyle = index % 2 ? "#247d71" : "#32907c";
       context.lineWidth = 4;
       context.lineCap = "round";
@@ -439,7 +659,7 @@
 
   function drawPearl(pearl) {
     if (pearl.collected) return;
-    const bob = Math.sin(elapsed * 2.4 + pearl.phase) * 4;
+    const bob = Math.sin(gameState.elapsed * 2.4 + pearl.phase) * 4;
     const x = pearl.x;
     const y = pearl.y + bob;
     context.save();
@@ -458,7 +678,7 @@
   }
 
   function drawJellyfish(jelly) {
-    const bob = Math.sin(elapsed * 2 + jelly.phase) * 5;
+    const bob = Math.sin(gameState.elapsed * 2 + jelly.phase) * 5;
     const y = jelly.y + bob;
     context.save();
     context.shadowColor = "rgba(255, 158, 211, 0.35)";
@@ -477,7 +697,7 @@
     for (let tentacle = -1; tentacle <= 1; tentacle += 1) {
       context.beginPath();
       context.moveTo(jelly.x + tentacle * 8, y + 10);
-      context.quadraticCurveTo(jelly.x + tentacle * 10 + Math.sin(elapsed * 3 + tentacle) * 4, y + 22, jelly.x + tentacle * 7, y + 30);
+      context.quadraticCurveTo(jelly.x + tentacle * 10 + Math.sin(gameState.elapsed * 3 + tentacle) * 4, y + 22, jelly.x + tentacle * 7, y + 30);
       context.stroke();
     }
     context.fillStyle = "#482f53";
@@ -490,49 +710,135 @@
 
   function drawPlayer() {
     context.save();
-    if (player.invulnerable > 0 && Math.floor(elapsed * 12) % 2 === 0) context.globalAlpha = 0.45;
+    if (gameState.player.invulnerable > 0 && Math.floor(gameState.elapsed * 12) % 2 === 0) context.globalAlpha = 0.45;
 
-    const tailWag = Math.sin(elapsed * 12) * 3;
+    const tailWag = Math.sin(gameState.elapsed * 12) * 3;
     context.fillStyle = "#f3a45e";
     context.beginPath();
-    context.moveTo(player.x - 11, player.y);
-    context.lineTo(player.x - 25, player.y - 10 + tailWag);
-    context.lineTo(player.x - 23, player.y + 10 + tailWag);
+    context.moveTo(gameState.player.x - 11, gameState.player.y);
+    context.lineTo(gameState.player.x - 25, gameState.player.y - 10 + tailWag);
+    context.lineTo(gameState.player.x - 23, gameState.player.y + 10 + tailWag);
     context.closePath();
     context.fill();
 
     context.fillStyle = "#ffc17a";
     context.beginPath();
-    context.ellipse(player.x, player.y, 19, 13, 0, 0, Math.PI * 2);
+    context.ellipse(gameState.player.x, gameState.player.y, 19, 13, 0, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = "#ffe0a2";
     context.beginPath();
-    context.ellipse(player.x + 4, player.y - 5, 9, 4, -0.2, 0, Math.PI * 2);
+    context.ellipse(gameState.player.x + 4, gameState.player.y - 5, 9, 4, -0.2, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = "#143b4a";
     context.beginPath();
-    context.arc(player.x + 11, player.y - 2, 2, 0, Math.PI * 2);
+    context.arc(gameState.player.x + 11, gameState.player.y - 2, 2, 0, Math.PI * 2);
     context.fill();
     context.restore();
   }
 
   function draw() {
     drawBackground();
-    for (const pearl of pearls) drawPearl(pearl);
-    for (const jelly of jellyfish) drawJellyfish(jelly);
+    for (const pearl of gameState.pearls) drawPearl(pearl);
+    for (const jelly of gameState.jellyfish) drawJellyfish(jelly);
     drawPlayer();
   }
 
+  function getCanvasPoint(event) {
+    const bounds = canvas.getBoundingClientRect();
+    const scale = Math.min(bounds.width / width, bounds.height / height);
+    const offsetX = (bounds.width - width * scale) / 2;
+    const offsetY = (bounds.height - height * scale) / 2;
+    return {
+      x: (event.clientX - bounds.left - offsetX) / scale,
+      y: (event.clientY - bounds.top - offsetY) / scale
+    };
+  }
+
+  function getCanvasControl(point) {
+    const layout = getSchematicLayout();
+    const gates = [layout.leftGateX, layout.rightGateX];
+    for (let index = 0; index < gates.length; index += 1) {
+      if (Math.abs(point.x - gates[index]) <= 25 && Math.abs(point.y - layout.vesselY) <= 38) {
+        return { type: "gate", index };
+      }
+    }
+
+    const vessels = [layout.leftVesselX, layout.rightVesselX];
+    for (let index = 0; index < vessels.length; index += 1) {
+      if (Math.abs(point.x - vessels[index]) <= 43 && Math.abs(point.y - layout.vesselY) <= 57) {
+        return { type: "siphon", index };
+      }
+    }
+    return null;
+  }
+
   function frame(timestamp) {
-    const delta = Math.min((timestamp - lastFrame) / 1000, 0.05);
-    lastFrame = timestamp;
-    if (running) update(delta);
+    const delta = Math.min((timestamp - gameState.lastFrame) / 1000, 0.05);
+    gameState.lastFrame = timestamp;
+    if (gameState.running) update(delta);
+    updateSystemState(gameState.running ? delta : 0);
     draw();
     requestAnimationFrame(frame);
   }
 
+  siphonButtons.forEach((button, index) => {
+    button.addEventListener("click", () => selectControl("siphon", index));
+    button.addEventListener("focus", () => selectControl("siphon", index));
+  });
+
+  gateButtons.forEach((button, index) => {
+    button.addEventListener("click", () => toggleGate(index));
+    button.addEventListener("focus", () => selectControl("gate", index));
+  });
+
+  flowRange.addEventListener("focus", () => selectControl("flow", system.selectedSiphon));
+  flowRange.addEventListener("input", () => setFlow(flowRange.value));
+
+  canvas.addEventListener("pointermove", (event) => {
+    const control = getCanvasControl(getCanvasPoint(event));
+    canvas.style.cursor = control ? "pointer" : "default";
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    canvas.style.cursor = "default";
+  });
+
+  canvas.addEventListener("click", (event) => {
+    const control = getCanvasControl(getCanvasPoint(event));
+    if (!control) return;
+    canvas.focus();
+    if (control.type === "gate") toggleGate(control.index);
+    else selectControl("siphon", control.index);
+  });
+
   document.addEventListener("keydown", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (event.target instanceof HTMLInputElement && event.target.type === "range") return;
+    if (event.target instanceof HTMLButtonElement) return;
+
+    if (event.target === canvas) {
+      if (key === "1" || key === "2") {
+        event.preventDefault();
+        selectControl("siphon", Number(key) - 1);
+        return;
+      }
+      if (key === "[" || key === "-") {
+        event.preventDefault();
+        adjustFlow(-5);
+        return;
+      }
+      if (key === "]" || key === "=" || key === "+") {
+        event.preventDefault();
+        adjustFlow(5);
+        return;
+      }
+      if (key === "g") {
+        event.preventDefault();
+        toggleGate(system.selectedSiphon);
+        return;
+      }
+    }
+
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
     keys.add(key);
   });
@@ -544,6 +850,7 @@
 
   window.addEventListener("blur", () => keys.clear());
   startButton.addEventListener("click", startGame);
+  updateControlUi();
 
   placePearls();
   placeJellyfish();
