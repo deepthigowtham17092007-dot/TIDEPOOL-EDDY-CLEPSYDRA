@@ -20,6 +20,7 @@
     document.getElementById("gate-a-toggle"),
     document.getElementById("gate-b-toggle")
   ];
+  const centerGateButton = document.getElementById("center-gate-toggle");
   const flowRange = document.getElementById("flow-range");
   const flowLabel = document.getElementById("flow-label");
   const flowValue = document.getElementById("flow-value");
@@ -49,6 +50,7 @@
       ],
       siphons: [{ flow: 55 }, { flow: 45 }],
       gates: [{ open: false }, { open: false }],
+      centerGate: { open: false },
       pressure: 50,
       selectedSiphon: 0,
       selectedControl: { type: "siphon", index: 0 }
@@ -145,7 +147,21 @@
       gateButtons[index].dataset.selected = String(system.selectedControl.type === "gate" && system.selectedControl.index === index);
     }
 
-    if (system.selectedControl.type === "gate") {
+    const centerReady = system.vessels.every((_, index) => isTargetReached(index));
+    const centerStatus = system.centerGate.open ? "Open" : centerReady ? "Ready" : "Unavailable";
+    centerGateButton.textContent = `Center: ${centerStatus}`;
+    centerGateButton.disabled = !system.centerGate.open && !centerReady;
+    centerGateButton.setAttribute("aria-pressed", String(system.centerGate.open));
+    centerGateButton.setAttribute("aria-label", system.centerGate.open
+      ? "Center gate is open"
+      : centerReady
+        ? "Center gate is ready to open"
+        : "Center gate unavailable until both vessels reach their target levels");
+    centerGateButton.dataset.selected = String(system.selectedControl.type === "centerGate");
+
+    if (system.selectedControl.type === "centerGate") {
+      controlStatus.textContent = `Center gate ${system.centerGate.open ? "open" : centerReady ? "ready" : "unavailable"} · both vessels must meet target`;
+    } else if (system.selectedControl.type === "gate") {
       const vessel = system.vessels[system.selectedSiphon];
       controlStatus.textContent = system.gates[system.selectedSiphon].open
         ? `Selected: Gate ${name} · Siphon ${name}`
@@ -186,6 +202,22 @@
     }
     system.gates[index].open = !system.gates[index].open;
     selectControl("gate", index);
+  }
+
+  function isCenterGateReady() {
+    return system.vessels.every((_, index) => isTargetReached(index));
+  }
+
+  function toggleCenterGate() {
+    if (!system.centerGate.open && !isCenterGateReady()) {
+      system.selectedControl = { type: "centerGate", index: 0 };
+      updateControlUi();
+      return;
+    }
+
+    system.centerGate.open = !system.centerGate.open;
+    system.selectedControl = { type: "centerGate", index: 0 };
+    updateControlUi();
   }
 
   function isTargetReached(index) {
@@ -528,7 +560,8 @@
       basinLeft,
       basinRight,
       leftGateX: (leftVesselX + 34 + basinLeft) / 2,
-      rightGateX: (basinRight + rightVesselX - 34) / 2
+      rightGateX: (basinRight + rightVesselX - 34) / 2,
+      centerGateX: basinX
     };
   }
 
@@ -547,11 +580,12 @@
     }
   }
 
-  function drawGate(x, y, index) {
-    const gate = system.gates[index];
-    const isSelected = system.selectedControl.type === "gate" && system.selectedControl.index === index;
-    const targetReached = isTargetReached(index);
-    const name = String.fromCharCode(65 + index);
+  function drawGate(x, y, index, gate = system.gates[index], label = `GATE ${String.fromCharCode(65 + index)}`) {
+    const isCenterGate = index === 2;
+    const isSelected = isCenterGate
+      ? system.selectedControl.type === "centerGate"
+      : system.selectedControl.type === "gate" && system.selectedControl.index === index;
+    const targetReached = isCenterGate ? isCenterGateReady() : isTargetReached(index);
     context.save();
     context.fillStyle = gate.open ? "#245d5c" : targetReached ? "#557d61" : "#8a594e";
     context.strokeStyle = isSelected ? "#fff0ab" : "#e4d3a6";
@@ -575,8 +609,20 @@
     context.stroke();
     context.restore();
 
-    const state = gate.open ? "OPEN" : targetReached ? "READY" : "LOCKED";
-    drawSchematicLabel(`GATE ${name} ${state}`, x, y - 31);
+    const state = gate.open ? "OPEN" : targetReached ? "READY" : "UNAVAILABLE";
+    drawSchematicLabel(`${label} ${state}`, x, y - 31);
+  }
+
+  function drawCenterFlowParticles(startX, endX, y) {
+    if (!system.centerGate.open) return;
+    const particleCount = Math.max(2, Math.ceil(system.pressure / 30));
+    for (let index = 0; index < particleCount; index += 1) {
+      const progress = (gameState.elapsed * 0.32 + index / particleCount) % 1;
+      context.fillStyle = "#fff0ab";
+      context.beginPath();
+      context.arc(startX + (endX - startX) * progress, y, 2.5, 0, Math.PI * 2);
+      context.fill();
+    }
   }
 
   function drawSystemSchematic() {
@@ -591,7 +637,8 @@
       basinLeft,
       basinRight,
       leftGateX,
-      rightGateX
+      rightGateX,
+      centerGateX
     } = getSchematicLayout();
 
     context.save();
@@ -615,6 +662,10 @@
     context.beginPath();
     context.moveTo(leftVesselX + 34, vesselY);
     context.lineTo(basinLeft, vesselY);
+    context.moveTo(basinLeft, vesselY);
+    context.lineTo(centerGateX - 14, vesselY);
+    context.moveTo(centerGateX + 14, vesselY);
+    context.lineTo(basinRight, vesselY);
     context.moveTo(basinRight, vesselY);
     context.lineTo(rightVesselX - 34, vesselY);
     context.stroke();
@@ -623,6 +674,10 @@
     context.beginPath();
     context.moveTo(leftVesselX + 34, vesselY);
     context.lineTo(basinLeft, vesselY);
+    context.moveTo(basinLeft, vesselY);
+    context.lineTo(centerGateX - 14, vesselY);
+    context.moveTo(centerGateX + 14, vesselY);
+    context.lineTo(basinRight, vesselY);
     context.moveTo(basinRight, vesselY);
     context.lineTo(rightVesselX - 34, vesselY);
     context.stroke();
@@ -640,13 +695,15 @@
       system.gates[1].open ? basinRight : rightVesselX - 34,
       vesselY
     );
+    drawCenterFlowParticles(leftVesselX + 34, rightVesselX - 34, vesselY);
     drawSchematicLabel("MAIN WATER BASIN", basinX, basinY - basinRadiusY + 21);
     drawVessel(leftVesselX, vesselY, "SIPHON A", 0);
     drawVessel(rightVesselX, vesselY, "SIPHON B", 1);
     drawGate(leftGateX, vesselY, 0);
     drawGate(rightGateX, vesselY, 1);
 
-    drawPressureGauge(basinX, basinY + 8, system.pressure);
+    drawGate(centerGateX, vesselY, 2, system.centerGate, "CENTER GATE");
+    drawPressureGauge(basinX, basinY + 58, system.pressure);
   }
 
   function drawBackground() {
@@ -863,6 +920,10 @@
       }
     }
 
+    if (Math.abs(point.x - layout.centerGateX) <= 23 && Math.abs(point.y - layout.vesselY) <= 24) {
+      return { type: "centerGate", index: 0 };
+    }
+
     const vessels = [layout.leftVesselX, layout.rightVesselX];
     for (let index = 0; index < vessels.length; index += 1) {
       if (Math.abs(point.x - vessels[index]) <= 43 && Math.abs(point.y - layout.vesselY) <= 57) {
@@ -891,6 +952,12 @@
     button.addEventListener("focus", () => selectControl("gate", index));
   });
 
+  centerGateButton.addEventListener("click", toggleCenterGate);
+  centerGateButton.addEventListener("focus", () => {
+    system.selectedControl = { type: "centerGate", index: 0 };
+    updateControlUi();
+  });
+
   flowRange.addEventListener("focus", () => selectControl("flow", system.selectedSiphon));
   flowRange.addEventListener("input", () => setFlow(flowRange.value));
 
@@ -907,7 +974,8 @@
     const control = getCanvasControl(getCanvasPoint(event));
     if (!control) return;
     canvas.focus();
-    if (control.type === "gate") toggleGate(control.index);
+    if (control.type === "centerGate") toggleCenterGate();
+    else if (control.type === "gate") toggleGate(control.index);
     else selectControl("siphon", control.index);
   });
 
@@ -935,6 +1003,11 @@
       if (key === "g") {
         event.preventDefault();
         toggleGate(system.selectedSiphon);
+        return;
+      }
+      if (key === "c") {
+        event.preventDefault();
+        toggleCenterGate();
         return;
       }
     }

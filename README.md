@@ -14,4 +14,7 @@ Select a siphon by clicking its vessel or using the **Siphon A/B** buttons.
 Adjust each siphon's drip rate with the slider (or `[` / `]` while the canvas is
 focused). Closed gates let vessels fill to the marked 70% target; a gate unlocks
 once its vessel reaches that level. Opening it releases water through its
-channel, lowering the vessel level and central pressure.
+channel, lowering the vessel level and central pressure. The center gate is
+unavailable until both vessels reach 70%, then it can be opened from the
+canvas or with **C**. Gate labels show when each gate is unavailable, ready, or
+open.

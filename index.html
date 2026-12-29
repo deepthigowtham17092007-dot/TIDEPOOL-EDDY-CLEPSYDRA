@@ -32,7 +32,7 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-describedby="control-help" aria-label="Pearl Run game with two controllable dripping siphons, vessel water levels, connecting channels, gates, and a central pressure gauge">
+          <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-describedby="control-help" aria-label="Pearl Run game with two vessel gates and a central gate that unlocks when both vessels reach their target levels">
             Your browser does not support the HTML canvas element.
           </canvas>
           <div class="game-overlay" id="game-overlay">
@@ -63,10 +63,11 @@
           <div class="gate-toggles" role="group" aria-label="Open or close a gate">
             <button id="gate-a-toggle" type="button" aria-pressed="false" aria-label="Gate A is locked until the vessel reaches 70%" data-selected="false" disabled>Gate A: Closed</button>
             <button id="gate-b-toggle" type="button" aria-pressed="false" aria-label="Gate B is locked until the vessel reaches 70%" data-selected="false" disabled>Gate B: Closed</button>
+            <button id="center-gate-toggle" type="button" aria-pressed="false" aria-label="Center gate unavailable until both vessels reach their 70% targets" data-selected="false" disabled>Center: Unavailable</button>
           </div>
           <div class="control-readout">
             <span id="control-status" aria-live="polite">Selected: Siphon A</span>
-            <span id="control-help">Canvas: 1/2 select · [ ] drip · G gate</span>
+            <span id="control-help">Canvas: 1/2 select · [ ] drip · G vessel gate · C center gate</span>
           </div>
         </div>
       </section>

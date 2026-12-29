@@ -286,10 +286,22 @@ canvas:focus-visible {
 
 @media (max-width: 900px) {
   .flow-controls {
-    grid-template-columns: auto minmax(100px, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
-      "pick flow gates"
-      "status status status";
+      "pick gates"
+      "flow flow"
+      "status status";
+  }
+
+  .siphon-picker,
+  .gate-toggles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .siphon-picker button {
+    min-width: 0;
+    align-items: center;
   }
 
   .control-readout {
@@ -447,7 +459,12 @@ kbd {
   }
 
   .gate-toggles button {
-    flex: 1;
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .gate-toggles button:last-child {
+    grid-column: 1 / -1;
   }
 
   .control-readout {
