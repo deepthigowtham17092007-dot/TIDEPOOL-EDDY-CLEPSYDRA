@@ -53,6 +53,7 @@
       centerGate: { open: false },
       clepsydraFlow: 0,
       pressure: 50,
+      pressureZones: { safeMax: 59, warningMax: 79 },
       selectedSiphon: 0,
       selectedControl: { type: "siphon", index: 0 }
     }
@@ -248,10 +249,10 @@
     }
 
     let totalWaterLevel = 0;
+    let netSiphonFlow = 0;
     for (const vessel of system.vessels) {
       totalWaterLevel += vessel.waterLevel;
     }
-    system.pressure = Math.round(totalWaterLevel / system.vessels.length);
 
     const targetChanged = system.vessels.some((_, index) => targetStates[index] !== isWithinTargetRange(index));
     const levelChanged = system.vessels.some((vessel, index) => levelStates[index] !== Math.floor(vessel.waterLevel));
@@ -262,6 +263,14 @@
     system.clepsydraFlow = system.centerGate.open
       ? Math.round(system.siphons.reduce((total, siphon) => total + siphon.flow, 0) / system.siphons.length)
       : 0;
+    for (let index = 0; index < system.vessels.length; index += 1) {
+      const activeFlow = getEffectiveFlow(index);
+      netSiphonFlow += system.gates[index].open ? -activeFlow : activeFlow;
+    }
+    const averageLevel = totalWaterLevel / system.vessels.length;
+    const flowPressure = (netSiphonFlow / system.vessels.length) * 0.1;
+    const clepsydraPressure = system.clepsydraFlow * 0.3;
+    system.pressure = Math.max(0, Math.min(100, Math.round(averageLevel + flowPressure + clepsydraPressure)));
     if (targetChanged || levelChanged) {
       updateControlUi();
     }
@@ -512,6 +521,21 @@
   }
 
   function drawPressureGauge(x, y, pressure, clepsydraFlow) {
+    const pressureBand = pressure < system.pressureZones.safeMax + 1
+      ? "SAFE"
+      : pressure < system.pressureZones.warningMax + 1
+        ? "WARNING"
+        : "CRITICAL";
+    const bandColor = pressureBand === "SAFE"
+      ? "#72d69a"
+      : pressureBand === "WARNING"
+        ? "#f0c45e"
+        : "#ff554d";
+    const startAngle = Math.PI * 0.78;
+    const sweep = Math.PI * 1.44;
+    const warningStart = system.pressureZones.safeMax / 100;
+    const criticalStart = system.pressureZones.warningMax / 100;
+
     context.save();
     context.fillStyle = "rgba(8, 43, 52, 0.96)";
     context.strokeStyle = "#e8d5a5";
@@ -519,6 +543,28 @@
     context.beginPath();
     context.arc(x, y, 42, 0, Math.PI * 2);
     context.fill();
+    context.stroke();
+
+    context.lineWidth = 7;
+    context.lineCap = "butt";
+    context.strokeStyle = "#72d69a";
+    context.beginPath();
+    context.arc(x, y, 35, startAngle, startAngle + sweep * warningStart);
+    context.stroke();
+    context.strokeStyle = "#f0c45e";
+    context.beginPath();
+    context.arc(x, y, 35, startAngle + sweep * warningStart, startAngle + sweep * criticalStart);
+    context.stroke();
+    context.strokeStyle = "#ff554d";
+    context.beginPath();
+    context.arc(x, y, 35, startAngle + sweep * criticalStart, startAngle + sweep);
+    context.stroke();
+    const redlineAngle = startAngle + sweep * criticalStart;
+    context.strokeStyle = "#ff332f";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(x + Math.cos(redlineAngle) * 27, y + Math.sin(redlineAngle) * 27);
+    context.lineTo(x + Math.cos(redlineAngle) * 41, y + Math.sin(redlineAngle) * 41);
     context.stroke();
 
     context.fillStyle = "#e4edcf";
@@ -529,7 +575,7 @@
     context.strokeStyle = "#376d6c";
     context.lineWidth = 2;
     for (let index = 0; index <= 8; index += 1) {
-      const angle = Math.PI * (0.78 + index * 0.18);
+      const angle = startAngle + sweep * index / 8;
       const innerRadius = index % 2 === 0 ? 23 : 26;
       context.beginPath();
       context.moveTo(x + Math.cos(angle) * innerRadius, y + Math.sin(angle) * innerRadius);
@@ -537,15 +583,16 @@
       context.stroke();
     }
 
-    const needleAngle = Math.PI * (0.78 + (pressure / 100) * 1.44);
-    context.strokeStyle = "#cb6e50";
-    context.lineWidth = 3;
+    const needleAngle = startAngle + sweep * (pressure / 100);
+    context.strokeStyle = pressureBand === "CRITICAL" ? "#d92f2a" : "#cb6e50";
+    context.lineWidth = pressureBand === "CRITICAL" ? 4 : 3;
     context.lineCap = "round";
     context.beginPath();
     context.moveTo(x, y);
     context.lineTo(x + Math.cos(needleAngle) * 22, y + Math.sin(needleAngle) * 22);
     context.stroke();
     context.fillStyle = "#cb6e50";
+    if (pressureBand === "CRITICAL") context.fillStyle = "#d92f2a";
     context.beginPath();
     context.arc(x, y, 4, 0, Math.PI * 2);
     context.fill();
@@ -555,11 +602,15 @@
     context.save();
     context.font = "500 9px 'DM Mono', monospace";
     context.textAlign = "center";
-    context.fillStyle = "#e4edcf";
-    context.fillText(`${pressure} kPa`, x, y + 57);
+    context.font = "700 9px 'DM Mono', monospace";
+    context.fillStyle = bandColor;
+    context.fillText(`${pressureBand} · ${pressure} kPa`, x, y + 56);
+    context.font = "500 8px 'DM Mono', monospace";
     context.fillStyle = clepsydraFlow > 0 ? "#9de8cf" : "#91aaa2";
-    context.fillText(`CLEPSYDRA ${clepsydraFlow}%`, x, y + 70);
+    context.fillText(`CLEPSYDRA FLOW ${clepsydraFlow}%`, x, y + 69);
     context.restore();
+
+    drawSchematicLabel("SAFE 0-59  /  WARNING 60-79  /  CRITICAL 80+", x, y + 86);
   }
 
   function getSchematicLayout() {
