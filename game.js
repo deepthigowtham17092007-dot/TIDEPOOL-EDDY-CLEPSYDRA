@@ -45,12 +45,13 @@
     elapsed: 0,
     system: {
       vessels: [
-        { waterLevel: 55, targetWaterLevel: 70 },
-        { waterLevel: 45, targetWaterLevel: 70 }
+        { waterLevel: 55, targetWaterLevel: 70, targetTolerance: 2 },
+        { waterLevel: 45, targetWaterLevel: 70, targetTolerance: 2 }
       ],
       siphons: [{ flow: 55 }, { flow: 45 }],
       gates: [{ open: false }, { open: false }],
       centerGate: { open: false },
+      clepsydraFlow: 0,
       pressure: 50,
       selectedSiphon: 0,
       selectedControl: { type: "siphon", index: 0 }
@@ -117,7 +118,7 @@
   function updateLevelReadouts() {
     for (let index = 0; index < system.vessels.length; index += 1) {
       const vessel = system.vessels[index];
-      levelReadouts[index].textContent = `LEVEL ${Math.floor(vessel.waterLevel)}% / TARGET ${vessel.targetWaterLevel}%`;
+      levelReadouts[index].textContent = `LEVEL ${Math.floor(vessel.waterLevel)}% / TARGET ${vessel.targetWaterLevel}% ±${vessel.targetTolerance}%`;
     }
   }
 
@@ -135,7 +136,7 @@
     for (let index = 0; index < gateButtons.length; index += 1) {
       const gateName = String.fromCharCode(65 + index);
       const isOpen = system.gates[index].open;
-      const targetReached = isTargetReached(index);
+      const targetReached = isWithinTargetRange(index);
       gateButtons[index].textContent = `Gate ${gateName}: ${isOpen ? "Open" : "Closed"}`;
       gateButtons[index].disabled = !isOpen && !targetReached;
       gateButtons[index].setAttribute("aria-pressed", String(isOpen));
@@ -143,31 +144,32 @@
         ? `Gate ${gateName} is open`
         : targetReached
           ? `Gate ${gateName} is closed and ready to open`
-          : `Gate ${gateName} is locked until the vessel reaches ${system.vessels[index].targetWaterLevel}%`);
+          : `Gate ${gateName} is unavailable until the vessel is within ${system.vessels[index].targetWaterLevel}% plus or minus ${system.vessels[index].targetTolerance}%`);
       gateButtons[index].dataset.selected = String(system.selectedControl.type === "gate" && system.selectedControl.index === index);
     }
 
-    const centerReady = system.vessels.every((_, index) => isTargetReached(index));
+    const centerReady = isCenterGateReady();
     const centerStatus = system.centerGate.open ? "Open" : centerReady ? "Ready" : "Unavailable";
     centerGateButton.textContent = `Center: ${centerStatus}`;
-    centerGateButton.disabled = !system.centerGate.open && !centerReady;
+    centerGateButton.disabled = false;
+    centerGateButton.dataset.gateState = centerStatus.toLowerCase();
     centerGateButton.setAttribute("aria-pressed", String(system.centerGate.open));
     centerGateButton.setAttribute("aria-label", system.centerGate.open
       ? "Center gate is open"
       : centerReady
         ? "Center gate is ready to open"
-        : "Center gate unavailable until both vessels reach their target levels");
+        : "Center gate unavailable; match both vessel target ranges to open");
     centerGateButton.dataset.selected = String(system.selectedControl.type === "centerGate");
 
     if (system.selectedControl.type === "centerGate") {
-      controlStatus.textContent = `Center gate ${system.centerGate.open ? "open" : centerReady ? "ready" : "unavailable"} · both vessels must meet target`;
+      controlStatus.textContent = `Center gate ${system.centerGate.open ? "open" : centerReady ? "ready" : "unavailable"} · both targets must match`;
     } else if (system.selectedControl.type === "gate") {
       const vessel = system.vessels[system.selectedSiphon];
       controlStatus.textContent = system.gates[system.selectedSiphon].open
         ? `Selected: Gate ${name} · Siphon ${name}`
-        : isTargetReached(system.selectedSiphon)
+        : isWithinTargetRange(system.selectedSiphon)
           ? `Gate ${name} ready · target ${vessel.targetWaterLevel}%`
-          : `Gate ${name} locked · target ${vessel.targetWaterLevel}%`;
+          : `Fill vessel ${name} to ${vessel.targetWaterLevel}% ±${vessel.targetTolerance}%.`;
     } else if (system.selectedControl.type === "flow") {
       controlStatus.textContent = `Adjusting drip: Siphon ${name}`;
     } else {
@@ -205,13 +207,14 @@
   }
 
   function isCenterGateReady() {
-    return system.vessels.every((_, index) => isTargetReached(index));
+    return system.vessels.every((_, index) => isWithinTargetRange(index));
   }
 
   function toggleCenterGate() {
     if (!system.centerGate.open && !isCenterGateReady()) {
       system.selectedControl = { type: "centerGate", index: 0 };
       updateControlUi();
+      controlStatus.textContent = "Fill both vessels to target range to open the center gate.";
       return;
     }
 
@@ -220,8 +223,9 @@
     updateControlUi();
   }
 
-  function isTargetReached(index) {
-    return system.vessels[index].waterLevel >= system.vessels[index].targetWaterLevel;
+  function isWithinTargetRange(index) {
+    const vessel = system.vessels[index];
+    return Math.abs(vessel.waterLevel - vessel.targetWaterLevel) <= vessel.targetTolerance;
   }
 
   function getEffectiveFlow(index) {
@@ -231,7 +235,7 @@
   }
 
   function updateSystemState(delta) {
-    const targetStates = system.vessels.map((_, index) => isTargetReached(index));
+    const targetStates = system.vessels.map((_, index) => isWithinTargetRange(index));
     const levelStates = system.vessels.map((vessel) => Math.floor(vessel.waterLevel));
     for (let index = 0; index < system.vessels.length; index += 1) {
       const vessel = system.vessels[index];
@@ -249,8 +253,15 @@
     }
     system.pressure = Math.round(totalWaterLevel / system.vessels.length);
 
-    const targetChanged = system.vessels.some((_, index) => targetStates[index] !== isTargetReached(index));
+    const targetChanged = system.vessels.some((_, index) => targetStates[index] !== isWithinTargetRange(index));
     const levelChanged = system.vessels.some((vessel, index) => levelStates[index] !== Math.floor(vessel.waterLevel));
+    if (system.centerGate.open && !isCenterGateReady()) {
+      system.centerGate.open = false;
+      system.selectedControl = { type: "centerGate", index: 0 };
+    }
+    system.clepsydraFlow = system.centerGate.open
+      ? Math.round(system.siphons.reduce((total, siphon) => total + siphon.flow, 0) / system.siphons.length)
+      : 0;
     if (targetChanged || levelChanged) {
       updateControlUi();
     }
@@ -406,7 +417,9 @@
     context.clip();
 
     const surfaceY = y + 41 - (waterLevel / 100) * 76;
-    const targetY = y + 41 - (targetLevel / 100) * 76;
+    const targetTolerance = system.vessels[index].targetTolerance;
+    const targetHighY = y + 41 - ((targetLevel + targetTolerance) / 100) * 76;
+    const targetLowY = y + 41 - ((targetLevel - targetTolerance) / 100) * 76;
     const waterFill = context.createLinearGradient(0, surfaceY, 0, y + 48);
     waterFill.addColorStop(0, "#88d9c0");
     waterFill.addColorStop(1, "#347f80");
@@ -418,12 +431,16 @@
     context.moveTo(x - 27, surfaceY);
     context.quadraticCurveTo(x, surfaceY - 5, x + 27, surfaceY);
     context.stroke();
+    context.fillStyle = "rgba(255, 228, 160, 0.16)";
+    context.fillRect(x - 25, targetHighY, 50, targetLowY - targetHighY);
     context.strokeStyle = "#ffe4a0";
     context.lineWidth = 2;
     context.setLineDash([3, 3]);
     context.beginPath();
-    context.moveTo(x - 25, targetY);
-    context.lineTo(x + 25, targetY);
+    context.moveTo(x - 25, targetHighY);
+    context.lineTo(x + 25, targetHighY);
+    context.moveTo(x - 25, targetLowY);
+    context.lineTo(x + 25, targetLowY);
     context.stroke();
     context.setLineDash([]);
     context.font = "600 8px 'DM Mono', monospace";
@@ -454,7 +471,11 @@
     context.restore();
 
     drawSchematicLabel(name, x, y - 93);
-    drawSchematicLabel(`LEVEL ${Math.floor(waterLevel)}% / TARGET ${targetLevel}%`, x, y + 65);
+    drawSchematicLabel(
+      `LEVEL ${Math.floor(waterLevel)}% / TARGET ${targetLevel}% ±${system.vessels[index].targetTolerance}%`,
+      x,
+      y + 65
+    );
     drawSiphonDrip(x, y, index);
   }
 
@@ -490,7 +511,7 @@
     context.restore();
   }
 
-  function drawPressureGauge(x, y, pressure) {
+  function drawPressureGauge(x, y, pressure, clepsydraFlow) {
     context.save();
     context.fillStyle = "rgba(8, 43, 52, 0.96)";
     context.strokeStyle = "#e8d5a5";
@@ -536,6 +557,8 @@
     context.textAlign = "center";
     context.fillStyle = "#e4edcf";
     context.fillText(`${pressure} kPa`, x, y + 57);
+    context.fillStyle = clepsydraFlow > 0 ? "#9de8cf" : "#91aaa2";
+    context.fillText(`CLEPSYDRA ${clepsydraFlow}%`, x, y + 70);
     context.restore();
   }
 
@@ -585,7 +608,7 @@
     const isSelected = isCenterGate
       ? system.selectedControl.type === "centerGate"
       : system.selectedControl.type === "gate" && system.selectedControl.index === index;
-    const targetReached = isCenterGate ? isCenterGateReady() : isTargetReached(index);
+    const targetReached = isCenterGate ? isCenterGateReady() : isWithinTargetRange(index);
     context.save();
     context.fillStyle = gate.open ? "#245d5c" : targetReached ? "#557d61" : "#8a594e";
     context.strokeStyle = isSelected ? "#fff0ab" : "#e4d3a6";
@@ -614,10 +637,10 @@
   }
 
   function drawCenterFlowParticles(startX, endX, y) {
-    if (!system.centerGate.open) return;
-    const particleCount = Math.max(2, Math.ceil(system.pressure / 30));
+    if (system.clepsydraFlow === 0) return;
+    const particleCount = Math.max(2, Math.ceil(system.clepsydraFlow / 30));
     for (let index = 0; index < particleCount; index += 1) {
-      const progress = (gameState.elapsed * 0.32 + index / particleCount) % 1;
+      const progress = (gameState.elapsed * system.clepsydraFlow * 0.003 + index / particleCount) % 1;
       context.fillStyle = "#fff0ab";
       context.beginPath();
       context.arc(startX + (endX - startX) * progress, y, 2.5, 0, Math.PI * 2);
@@ -703,7 +726,7 @@
     drawGate(rightGateX, vesselY, 1);
 
     drawGate(centerGateX, vesselY, 2, system.centerGate, "CENTER GATE");
-    drawPressureGauge(basinX, basinY + 58, system.pressure);
+    drawPressureGauge(basinX, basinY + 58, system.pressure, system.clepsydraFlow);
   }
 
   function drawBackground() {

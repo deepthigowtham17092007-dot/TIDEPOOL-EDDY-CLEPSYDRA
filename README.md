@@ -12,9 +12,7 @@ time runs out. No install or build step is required.
 
 Select a siphon by clicking its vessel or using the **Siphon A/B** buttons.
 Adjust each siphon's drip rate with the slider (or `[` / `]` while the canvas is
-focused). Closed gates let vessels fill to the marked 70% target; a gate unlocks
-once its vessel reaches that level. Opening it releases water through its
-channel, lowering the vessel level and central pressure. The center gate is
-unavailable until both vessels reach 70%, then it can be opened from the
-canvas or with **C**. Gate labels show when each gate is unavailable, ready, or
-open.
+focused). Closed gates let vessels fill toward a 70% target with a 2% tolerance.
+The center gate opens only while both vessels match their target ranges; if not,
+it stays closed and shows a hint. Opening it updates the clepsydra flow. Gate
+labels show when each gate is unavailable, ready, or open.

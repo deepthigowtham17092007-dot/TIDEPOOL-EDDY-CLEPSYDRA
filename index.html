@@ -49,10 +49,10 @@
         <div class="flow-controls" aria-label="Siphon and gate controls">
           <div class="siphon-picker" role="group" aria-label="Select a siphon. Each button shows current level and target.">
             <button id="siphon-a-select" type="button" aria-pressed="true">
-              <span>Siphon A</span><span class="siphon-level" id="level-a-readout">LEVEL 55% / TARGET 70%</span>
+              <span>Siphon A</span><span class="siphon-level" id="level-a-readout">LEVEL 55% / TARGET 70% ±2%</span>
             </button>
             <button id="siphon-b-select" type="button" aria-pressed="false">
-              <span>Siphon B</span><span class="siphon-level" id="level-b-readout">LEVEL 45% / TARGET 70%</span>
+              <span>Siphon B</span><span class="siphon-level" id="level-b-readout">LEVEL 45% / TARGET 70% ±2%</span>
             </button>
           </div>
           <label class="flow-adjust" for="flow-range">
@@ -63,7 +63,7 @@
           <div class="gate-toggles" role="group" aria-label="Open or close a gate">
             <button id="gate-a-toggle" type="button" aria-pressed="false" aria-label="Gate A is locked until the vessel reaches 70%" data-selected="false" disabled>Gate A: Closed</button>
             <button id="gate-b-toggle" type="button" aria-pressed="false" aria-label="Gate B is locked until the vessel reaches 70%" data-selected="false" disabled>Gate B: Closed</button>
-            <button id="center-gate-toggle" type="button" aria-pressed="false" aria-label="Center gate unavailable until both vessels reach their 70% targets" data-selected="false" disabled>Center: Unavailable</button>
+            <button id="center-gate-toggle" type="button" aria-pressed="false" aria-label="Center gate unavailable until both vessels match their target ranges" data-selected="false" data-gate-state="unavailable">Center: Unavailable</button>
           </div>
           <div class="control-readout">
             <span id="control-status" aria-live="polite">Selected: Siphon A</span>
