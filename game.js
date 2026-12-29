@@ -9,9 +9,8 @@
   const overlayEyebrow = document.getElementById("overlay-eyebrow");
   const overlayTitle = document.getElementById("overlay-title");
   const overlayCopy = document.getElementById("overlay-copy");
-  const pearlCount = document.getElementById("pearl-count");
-  const livesCount = document.getElementById("lives-count");
-  const timeCount = document.getElementById("time-count");
+  const lessonStep = document.getElementById("lesson-step");
+  const lessonInstruction = document.getElementById("lesson-instruction");
   const siphonButtons = [
     document.getElementById("siphon-a-select"),
     document.getElementById("siphon-b-select")
@@ -54,20 +53,16 @@
   const keys = new Set();
   const gameState = {
     player: { x: 100, y: 270, radius: 17, speed: 245, invulnerable: 0 },
-    pearls: [],
-    jellyfish: [],
-    collected: 0,
-    lives: 3,
-    timeLeft: 60,
     running: false,
     lastFrame: 0,
     elapsed: 0,
+    tutorial: { flowAdjusted: false, step: 1, complete: false },
     system: {
       vessels: [
-        { waterLevel: 55, targetWaterLevel: 70, targetTolerance: 2 },
-        { waterLevel: 45, targetWaterLevel: 70, targetTolerance: 2 }
+        { waterLevel: 56, targetWaterLevel: 70, targetTolerance: 2 },
+        { waterLevel: 52, targetWaterLevel: 70, targetTolerance: 2 }
       ],
-      siphons: [{ flow: 55 }, { flow: 45 }],
+      siphons: [{ flow: 30 }, { flow: 25 }],
       gates: [{ open: false }, { open: false }],
       centerGate: { open: false },
       clepsydraFlow: 0,
@@ -86,53 +81,48 @@
     phase: index * 0.7
   }));
 
-  function randomBetween(min, max) {
-    return min + Math.random() * (max - min);
-  }
-
-  function placePearls() {
-    gameState.pearls.length = 0;
-    for (let index = 0; index < 8; index += 1) {
-      gameState.pearls.push({
-        x: randomBetween(70, width - 70),
-        y: randomBetween(80, height - 55),
-        phase: randomBetween(0, Math.PI * 2),
-        collected: false
-      });
-    }
-  }
-
-  function placeJellyfish() {
-    gameState.jellyfish.length = 0;
-    for (let index = 0; index < 4; index += 1) {
-      gameState.jellyfish.push({
-        x: randomBetween(180, width - 60),
-        y: randomBetween(85, height - 95),
-        phase: randomBetween(0, Math.PI * 2),
-        speed: randomBetween(35, 65),
-        direction: Math.random() < 0.5 ? -1 : 1,
-        radius: randomBetween(17, 24)
-      });
-    }
-  }
-
-  function resetGame() {
-    gameState.collected = 0;
-    gameState.lives = 3;
-    gameState.timeLeft = 60;
+  function resetLevelOne() {
     gameState.elapsed = 0;
     gameState.player.x = 100;
     gameState.player.y = height / 2;
     gameState.player.invulnerable = 0;
-    placePearls();
-    placeJellyfish();
-    updateStats();
+    gameState.tutorial.flowAdjusted = false;
+    gameState.tutorial.step = 1;
+    gameState.tutorial.complete = false;
+    system.vessels[0].waterLevel = 56;
+    system.vessels[1].waterLevel = 52;
+    system.siphons[0].flow = 30;
+    system.siphons[1].flow = 25;
+    system.gates.forEach((gate) => {
+      gate.open = false;
+    });
+    system.centerGate.open = false;
+    system.clepsydraFlow = 0;
+    system.selectedSiphon = 0;
+    system.selectedControl = { type: "siphon", index: 0 };
+    updateTutorialProgress();
+    updateControlUi();
   }
 
-  function updateStats() {
-    pearlCount.textContent = `${gameState.collected} / 8`;
-    livesCount.textContent = String(gameState.lives);
-    timeCount.textContent = String(Math.ceil(gameState.timeLeft));
+  function updateTutorialProgress() {
+    if (gameState.tutorial.complete) {
+      gameState.tutorial.step = 3;
+      lessonStep.textContent = "3 / 3";
+      lessonInstruction.textContent = "Level 1 complete: the center gate is open and both vessels are balanced.";
+      return;
+    }
+
+    gameState.tutorial.step = !gameState.tutorial.flowAdjusted
+      ? 1
+      : isCenterGateReady()
+        ? 3
+        : 2;
+    lessonStep.textContent = `${gameState.tutorial.step} / 3`;
+    lessonInstruction.textContent = gameState.tutorial.step === 1
+      ? "Step 1: change either siphon's drip rate with the slider or [ and ]."
+      : gameState.tutorial.step === 2
+        ? "Step 2: adjust both drips until each vessel reaches its 68-72% target band."
+        : "Step 3: both vessels match. Open the center gate to finish Level 1.";
   }
 
   function updateLevelReadouts() {
@@ -270,20 +260,23 @@
 
   function adjustFlow(amount) {
     const siphon = system.siphons[system.selectedSiphon];
-    const nextFlow = Math.max(0, Math.min(100, siphon.flow + amount));
-    siphon.flow = Math.round(nextFlow / 5) * 5;
-    system.selectedControl = { type: "flow", index: system.selectedSiphon };
-    updateControlUi();
+    setFlow(siphon.flow + amount);
   }
 
   function setFlow(value) {
-    system.siphons[system.selectedSiphon].flow = Math.max(0, Math.min(100, Number(value)));
+    const siphon = system.siphons[system.selectedSiphon];
+    const previousFlow = siphon.flow;
+    siphon.flow = Math.max(0, Math.min(100, Number(value)));
+    if (gameState.running && siphon.flow !== previousFlow) {
+      gameState.tutorial.flowAdjusted = true;
+      updateTutorialProgress();
+    }
     system.selectedControl = { type: "flow", index: system.selectedSiphon };
     updateControlUi();
   }
 
   function toggleGate(index) {
-    if (!system.gates[index].open && !isTargetReached(index)) {
+    if (!system.gates[index].open && !isWithinTargetRange(index)) {
       selectControl("gate", index);
       return;
     }
@@ -306,6 +299,14 @@
     system.centerGate.open = !system.centerGate.open;
     system.selectedControl = { type: "centerGate", index: 0 };
     updateControlUi();
+    if (system.centerGate.open) completeLevelOne();
+  }
+
+  function completeLevelOne() {
+    gameState.tutorial.complete = true;
+    gameState.running = false;
+    updateTutorialProgress();
+    showOverlay("lesson");
   }
 
   function isWithinTargetRange(index) {
@@ -340,6 +341,7 @@
 
     const targetChanged = system.vessels.some((_, index) => targetStates[index] !== isWithinTargetRange(index));
     const levelChanged = system.vessels.some((vessel, index) => levelStates[index] !== Math.floor(vessel.waterLevel));
+    updateTutorialProgress();
     if (system.centerGate.open && !isCenterGateReady()) {
       system.centerGate.open = false;
       system.selectedControl = { type: "centerGate", index: 0 };
@@ -361,43 +363,49 @@
     updateHud();
     updatePressureFeedback();
     if (gameState.running && system.pressure >= system.pressureZones.criticalMin) {
-      endGame(false, "pressure");
+      endGame("pressure");
     }
   }
 
   function showOverlay(kind) {
-    const won = kind === "win";
+    const lessonComplete = kind === "lesson";
     const pressureFailure = kind === "pressure";
-    overlayIcon.textContent = won ? "✧" : "↻";
-    overlayEyebrow.textContent = won ? "A BRIGHT HAUL" : pressureFailure ? "PRESSURE REDLINE" : "THE TIDE HAS TURNED";
-    overlayTitle.textContent = won ? "Pearls recovered!" : pressureFailure ? "Pressure overload" : "Dive in again?";
-    overlayCopy.textContent = won
-      ? "The tidepool is sparkling thanks to you. What a lovely little haul."
+    overlayIcon.textContent = lessonComplete ? "✧" : "↻";
+    overlayEyebrow.textContent = lessonComplete
+      ? "LEVEL 1 COMPLETE"
       : pressureFailure
-        ? `Pressure crossed the ${system.pressureZones.criticalMin} kPa redline. Lower the drip rates or close a gate before trying again.`
-      : "The sea has more treasures waiting. Take another swim and try again.";
-    startButton.innerHTML = `${won ? "Play again" : "Try again"} <span aria-hidden="true">→</span>`;
+        ? "PRESSURE REDLINE"
+        : "THE TIDE HAS TURNED";
+    overlayTitle.textContent = lessonComplete
+      ? "The tide is balanced."
+      : pressureFailure
+        ? "Pressure overload"
+        : "Try Level 1 again?";
+    overlayCopy.textContent = lessonComplete
+      ? "You adjusted the siphon flow, matched both vessel levels, and opened the clepsydra gate."
+      : pressureFailure
+        ? `Pressure crossed the ${system.pressureZones.criticalMin} kPa redline. Lower the drip rates before trying again.`
+        : "Adjust the siphon flow gently, match both target bands, then open the center gate.";
+    startButton.innerHTML = `${lessonComplete || pressureFailure ? "Replay Level 1" : "Begin Level 1"} <span aria-hidden="true">→</span>`;
     overlay.hidden = false;
   }
 
   function startGame() {
-    resetGame();
+    resetLevelOne();
     overlay.hidden = true;
     gameState.running = true;
     gameState.lastFrame = performance.now();
     canvas.focus();
   }
 
-  function endGame(won, reason = "time") {
+  function endGame(reason) {
     gameState.running = false;
-    showOverlay(won ? "win" : reason);
+    showOverlay(reason);
     startButton.focus();
   }
 
   function update(delta) {
     gameState.elapsed += delta;
-    gameState.timeLeft = Math.max(0, gameState.timeLeft - delta);
-    gameState.player.invulnerable = Math.max(0, gameState.player.invulnerable - delta);
 
     let moveX = 0;
     let moveY = 0;
@@ -410,33 +418,6 @@
     gameState.player.x = Math.max(gameState.player.radius, Math.min(width - gameState.player.radius, gameState.player.x + (moveX / magnitude) * gameState.player.speed * delta));
     gameState.player.y = Math.max(gameState.player.radius, Math.min(height - gameState.player.radius, gameState.player.y + (moveY / magnitude) * gameState.player.speed * delta));
 
-    for (const pearl of gameState.pearls) {
-      if (!pearl.collected && Math.hypot(gameState.player.x - pearl.x, gameState.player.y - pearl.y) < gameState.player.radius + 13) {
-        pearl.collected = true;
-        gameState.collected += 1;
-      }
-    }
-
-    for (const jelly of gameState.jellyfish) {
-      jelly.x += jelly.direction * jelly.speed * delta;
-      jelly.y += Math.sin(gameState.elapsed * 1.6 + jelly.phase) * 14 * delta;
-      if (jelly.x < 35 || jelly.x > width - 35) jelly.direction *= -1;
-
-      if (gameState.player.invulnerable === 0 && Math.hypot(gameState.player.x - jelly.x, gameState.player.y - jelly.y) < gameState.player.radius + jelly.radius * 0.7) {
-        gameState.lives -= 1;
-        gameState.player.invulnerable = 1.2;
-        gameState.player.x = Math.max(gameState.player.radius, gameState.player.x - 26);
-        if (gameState.lives <= 0) {
-          updateStats();
-          endGame(false, "lives");
-          return;
-        }
-      }
-    }
-
-    updateStats();
-    if (gameState.collected === 8) endGame(true);
-    else if (gameState.timeLeft <= 0) endGame(false, "time");
   }
 
   function drawTidepool(x, y, radiusX, radiusY) {
@@ -980,57 +961,6 @@
     }
   }
 
-  function drawPearl(pearl) {
-    if (pearl.collected) return;
-    const bob = Math.sin(gameState.elapsed * 2.4 + pearl.phase) * 4;
-    const x = pearl.x;
-    const y = pearl.y + bob;
-    context.save();
-    context.shadowColor = "rgba(151, 248, 229, 0.75)";
-    context.shadowBlur = 17;
-    context.fillStyle = "#d9fff3";
-    context.beginPath();
-    context.arc(x, y, 7, 0, Math.PI * 2);
-    context.fill();
-    context.shadowBlur = 0;
-    context.fillStyle = "#9cebd4";
-    context.beginPath();
-    context.arc(x - 2, y - 2, 2, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
-  }
-
-  function drawJellyfish(jelly) {
-    const bob = Math.sin(gameState.elapsed * 2 + jelly.phase) * 5;
-    const y = jelly.y + bob;
-    context.save();
-    context.shadowColor = "rgba(255, 158, 211, 0.35)";
-    context.shadowBlur = 14;
-    context.fillStyle = "#d689bc";
-    context.beginPath();
-    context.arc(jelly.x, y, jelly.radius, Math.PI, 0);
-    context.quadraticCurveTo(jelly.x + jelly.radius, y + 16, jelly.x + jelly.radius * 0.58, y + 10);
-    context.quadraticCurveTo(jelly.x + jelly.radius * 0.2, y + 19, jelly.x, y + 10);
-    context.quadraticCurveTo(jelly.x - jelly.radius * 0.4, y + 18, jelly.x - jelly.radius, y + 10);
-    context.quadraticCurveTo(jelly.x - jelly.radius * 0.85, y + 4, jelly.x - jelly.radius, y);
-    context.fill();
-    context.shadowBlur = 0;
-    context.strokeStyle = "rgba(255, 204, 230, 0.65)";
-    context.lineWidth = 2;
-    for (let tentacle = -1; tentacle <= 1; tentacle += 1) {
-      context.beginPath();
-      context.moveTo(jelly.x + tentacle * 8, y + 10);
-      context.quadraticCurveTo(jelly.x + tentacle * 10 + Math.sin(gameState.elapsed * 3 + tentacle) * 4, y + 22, jelly.x + tentacle * 7, y + 30);
-      context.stroke();
-    }
-    context.fillStyle = "#482f53";
-    context.beginPath();
-    context.arc(jelly.x - 6, y - 1, 1.5, 0, Math.PI * 2);
-    context.arc(jelly.x + 6, y - 1, 1.5, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
-  }
-
   function drawPlayer() {
     context.save();
     if (gameState.player.invulnerable > 0 && Math.floor(gameState.elapsed * 12) % 2 === 0) context.globalAlpha = 0.45;
@@ -1061,8 +991,6 @@
 
   function draw() {
     drawBackground();
-    for (const pearl of gameState.pearls) drawPearl(pearl);
-    for (const jelly of gameState.jellyfish) drawJellyfish(jelly);
     drawPlayer();
   }
 
@@ -1167,11 +1095,6 @@
         adjustFlow(5);
         return;
       }
-      if (key === "g") {
-        event.preventDefault();
-        toggleGate(system.selectedSiphon);
-        return;
-      }
       if (key === "c") {
         event.preventDefault();
         toggleCenterGate();
@@ -1192,8 +1115,7 @@
   startButton.addEventListener("click", startGame);
   updateControlUi();
 
-  placePearls();
-  placeJellyfish();
+  updateTutorialProgress();
   draw();
   requestAnimationFrame(frame);
 })();

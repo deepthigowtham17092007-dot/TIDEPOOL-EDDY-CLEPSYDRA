@@ -1,28 +1,15 @@
-# Tidepool - The Pearl Run
+# Tidepool - Level 1: The Calm Cove
 
-A standalone 2D browser game set in a sheltered cove. Its scene includes a
-labeled main water basin, two vessels, connecting channels, and a central
-pressure gauge.
+A standalone 2D browser lesson featuring a sheltered tidepool, two siphon
+vessels, and a central clepsydra gate. Open `index.html` in a modern browser;
+no install or build step is required.
 
-## Play
+## Level 1
 
-Open `index.html` in a modern browser and select **Start the dive**. Move with
-the arrow keys or **WASD**, collect all 8 pearls, and avoid the jellyfish before
-time runs out. No install or build step is required.
+1. Select either siphon and change its drip rate with the slider or `[` / `]`.
+2. Adjust both drips until each vessel reaches the 70% target band (±2%).
+3. Open the center gate to complete the lesson.
 
-Select a siphon by clicking its vessel or using the **Siphon A/B** buttons.
-Adjust each siphon's drip rate with the slider (or `[` / `]` while the canvas is
-focused). Closed gates let vessels fill toward a 70% target with a 2% tolerance.
-The center gate opens only while both vessels match their target ranges; if not,
-it stays closed and shows a hint. Opening it updates the clepsydra flow. Gate
-labels show when each gate is unavailable, ready, or open.
-
-The compact HUD keeps player swim depth, both vessel levels and targets, siphon
-drip rates, gate states, and pressure band visible during play.
-
-The central pressure dial combines vessel levels, siphon flow, and gate state.
-Its zones are safe (0-59 kPa), warning (60-79 kPa), and critical (80-100 kPa);
-the critical redline is highlighted, and opening the center gate adds
-clepsydra flow to the pressure reading. A persistent status warns at 60 kPa;
-reaching 80 kPa triggers a pressure-overload loss with instructions to reduce
-drip rates or close a gate.
+There is no timer, pearl hunt, or hazard in this level. The pressure gauge still
+shows safe, warning, and critical zones; reaching 80 kPa before completing the
+lesson ends the run.

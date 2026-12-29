@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#092b3a">
-    <title>Tidepool - The Pearl Run</title>
+    <title>Tidepool - Level 1: The Calm Cove</title>
     <link rel="stylesheet" href="styles.css">
     <script src="game.js" defer></script>
   </head>
@@ -15,19 +15,19 @@
           <span class="brand-mark" aria-hidden="true">✦</span>
           <span>TIDEPOOL</span>
         </a>
-        <p class="tagline">SHELTERED COVE <span aria-hidden="true">·</span> PEARL RUN</p>
+        <p class="tagline">LEVEL 1 <span aria-hidden="true">·</span> THE CALM COVE</p>
       </header>
 
-      <section class="game-card" aria-label="The Pearl Run game and cove controls">
+      <section class="game-card" aria-label="Level 1 calm tidepool lesson">
         <div class="game-heading">
           <div>
-            <p class="eyebrow">THE PEARL RUN</p>
-            <h1>Find the hidden pearls.</h1>
+            <p class="eyebrow">LEVEL 1 · CALM TIDEPOOL</p>
+            <h1>Balance the tide.</h1>
+            <p class="lesson-instruction" id="lesson-instruction">Change a siphon drip, match both vessel targets, then open the center gate.</p>
           </div>
           <div class="game-stats" aria-live="polite">
-            <span class="stat"><span aria-hidden="true">✧</span> <span id="pearl-count">0 / 8</span></span>
-            <span class="stat"><span aria-hidden="true">♡</span> <span id="lives-count">3</span></span>
-            <span class="stat"><span aria-hidden="true">◷</span> <span id="time-count">60</span>s</span>
+            <span class="stat"><span>LEVEL</span> <span>1</span></span>
+            <span class="stat"><span>STEP</span> <span id="lesson-step">1 / 3</span></span>
           </div>
         </div>
 
@@ -63,17 +63,17 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-describedby="control-help" aria-label="Pearl Run game with two vessel gates and a central gate that unlocks when both vessels reach their target levels">
+          <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-describedby="control-help lesson-instruction" aria-label="Level 1 tidepool lesson with two vessels and a center gate">
             Your browser does not support the HTML canvas element.
           </canvas>
           <div class="game-overlay" id="game-overlay">
             <div class="overlay-card">
               <span class="overlay-icon" id="overlay-icon" aria-hidden="true">✦</span>
-              <p class="eyebrow" id="overlay-eyebrow">A TIDAL TREASURE HUNT</p>
-              <h2 id="overlay-title">Ready to dive in?</h2>
-              <p class="overlay-copy" id="overlay-copy">Gather 8 pearls before the tide runs out. Keep an eye out for the jellyfish!</p>
-              <button id="start-button" type="button">Start the dive <span aria-hidden="true">→</span></button>
-              <p class="key-hint">Move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys</p>
+              <p class="eyebrow" id="overlay-eyebrow">A QUIET FIRST TIDE</p>
+              <h2 id="overlay-title">Welcome to Level 1</h2>
+              <p class="overlay-copy" id="overlay-copy">Adjust a siphon drip, match both vessel levels to their targets, then open the center gate. Take your time; this cove has no timer or hazards.</p>
+              <button id="start-button" type="button">Begin Level 1 <span aria-hidden="true">→</span></button>
+              <p class="key-hint">Choose Siphon A or B, adjust its drip, and match both targets before opening Center.</p>
             </div>
           </div>
         </div>
@@ -99,7 +99,7 @@
           <div class="control-readout">
             <span id="control-status" aria-live="polite">Selected: Siphon A</span>
             <span id="pressure-feedback" role="status" aria-live="polite">SAFE · Maximum safe pressure 59 kPa. Redline 80 kPa.</span>
-            <span id="control-help">Canvas: 1/2 select · [ ] drip · G vessel gate · C center gate</span>
+            <span id="control-help">Canvas: 1/2 select · [ ] drip · C center gate</span>
           </div>
         </div>
       </section>

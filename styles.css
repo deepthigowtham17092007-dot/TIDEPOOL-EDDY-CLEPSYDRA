@@ -119,6 +119,13 @@ h1 {
   letter-spacing: -0.035em;
 }
 
+.lesson-instruction {
+  margin: 4px 0 0;
+  color: #a7c7bd;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
 .game-stats {
   justify-content: flex-end;
   gap: 9px;
@@ -708,6 +715,11 @@ kbd {
 
   .eyebrow {
     margin-bottom: 4px;
+    font-size: 8px;
+  }
+
+  .lesson-instruction {
+    max-width: 240px;
     font-size: 8px;
   }
 
