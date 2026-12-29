@@ -20,4 +20,6 @@ labels show when each gate is unavailable, ready, or open.
 The central pressure dial combines vessel levels, siphon flow, and gate state.
 Its zones are safe (0-59 kPa), warning (60-79 kPa), and critical (80-100 kPa);
 the critical redline is highlighted, and opening the center gate adds
-clepsydra flow to the pressure reading.
+clepsydra flow to the pressure reading. A persistent status warns at 60 kPa;
+reaching 80 kPa triggers a pressure-overload loss with instructions to reduce
+drip rates or close a gate.

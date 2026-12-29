@@ -25,6 +25,7 @@
   const flowLabel = document.getElementById("flow-label");
   const flowValue = document.getElementById("flow-value");
   const controlStatus = document.getElementById("control-status");
+  const pressureFeedback = document.getElementById("pressure-feedback");
   const levelReadouts = [
     document.getElementById("level-a-readout"),
     document.getElementById("level-b-readout")
@@ -53,7 +54,7 @@
       centerGate: { open: false },
       clepsydraFlow: 0,
       pressure: 50,
-      pressureZones: { safeMax: 59, warningMax: 79 },
+      pressureZones: { safeMax: 59, warningMax: 79, criticalMin: 80 },
       selectedSiphon: 0,
       selectedControl: { type: "siphon", index: 0 }
     }
@@ -178,6 +179,28 @@
     }
   }
 
+  function updatePressureFeedback() {
+    const zones = system.pressureZones;
+    let pressureState;
+    let message;
+
+    if (system.pressure >= zones.criticalMin) {
+      pressureState = "critical";
+      message = `CRITICAL · Pressure limit exceeded (${zones.criticalMin} kPa).`;
+    } else if (system.pressure > zones.safeMax) {
+      pressureState = "warning";
+      message = `WARNING · Above safe pressure. Reduce drip or close a gate before ${zones.criticalMin} kPa.`;
+    } else {
+      pressureState = "safe";
+      message = `SAFE · Maximum safe pressure ${zones.safeMax} kPa. Redline ${zones.criticalMin} kPa.`;
+    }
+
+    if (pressureFeedback.dataset.pressureState !== pressureState) {
+      pressureFeedback.dataset.pressureState = pressureState;
+      pressureFeedback.textContent = message;
+    }
+  }
+
   function selectControl(type, index) {
     system.selectedSiphon = index;
     system.selectedControl = { type, index };
@@ -274,15 +297,22 @@
     if (targetChanged || levelChanged) {
       updateControlUi();
     }
+    updatePressureFeedback();
+    if (gameState.running && system.pressure >= system.pressureZones.criticalMin) {
+      endGame(false, "pressure");
+    }
   }
 
   function showOverlay(kind) {
     const won = kind === "win";
+    const pressureFailure = kind === "pressure";
     overlayIcon.textContent = won ? "✧" : "↻";
-    overlayEyebrow.textContent = won ? "A BRIGHT HAUL" : "THE TIDE HAS TURNED";
-    overlayTitle.textContent = won ? "Pearls recovered!" : "Dive in again?";
+    overlayEyebrow.textContent = won ? "A BRIGHT HAUL" : pressureFailure ? "PRESSURE REDLINE" : "THE TIDE HAS TURNED";
+    overlayTitle.textContent = won ? "Pearls recovered!" : pressureFailure ? "Pressure overload" : "Dive in again?";
     overlayCopy.textContent = won
       ? "The tidepool is sparkling thanks to you. What a lovely little haul."
+      : pressureFailure
+        ? `Pressure crossed the ${system.pressureZones.criticalMin} kPa redline. Lower the drip rates or close a gate before trying again.`
       : "The sea has more treasures waiting. Take another swim and try again.";
     startButton.innerHTML = `${won ? "Play again" : "Try again"} <span aria-hidden="true">→</span>`;
     overlay.hidden = false;
@@ -296,9 +326,9 @@
     canvas.focus();
   }
 
-  function endGame(won) {
+  function endGame(won, reason = "time") {
     gameState.running = false;
-    showOverlay(won ? "win" : "lose");
+    showOverlay(won ? "win" : reason);
     startButton.focus();
   }
 
@@ -336,7 +366,7 @@
         gameState.player.x = Math.max(gameState.player.radius, gameState.player.x - 26);
         if (gameState.lives <= 0) {
           updateStats();
-          endGame(false);
+          endGame(false, "lives");
           return;
         }
       }
@@ -344,7 +374,7 @@
 
     updateStats();
     if (gameState.collected === 8) endGame(true);
-    else if (gameState.timeLeft <= 0) endGame(false);
+    else if (gameState.timeLeft <= 0) endGame(false, "time");
   }
 
   function drawTidepool(x, y, radiusX, radiusY) {
@@ -521,11 +551,11 @@
   }
 
   function drawPressureGauge(x, y, pressure, clepsydraFlow) {
-    const pressureBand = pressure < system.pressureZones.safeMax + 1
-      ? "SAFE"
-      : pressure < system.pressureZones.warningMax + 1
+    const pressureBand = pressure >= system.pressureZones.criticalMin
+      ? "CRITICAL"
+      : pressure > system.pressureZones.safeMax
         ? "WARNING"
-        : "CRITICAL";
+        : "SAFE";
     const bandColor = pressureBand === "SAFE"
       ? "#72d69a"
       : pressureBand === "WARNING"
@@ -533,8 +563,8 @@
         : "#ff554d";
     const startAngle = Math.PI * 0.78;
     const sweep = Math.PI * 1.44;
-    const warningStart = system.pressureZones.safeMax / 100;
-    const criticalStart = system.pressureZones.warningMax / 100;
+    const warningStart = (system.pressureZones.safeMax + 1) / 100;
+    const criticalStart = system.pressureZones.criticalMin / 100;
 
     context.save();
     context.fillStyle = "rgba(8, 43, 52, 0.96)";
@@ -610,7 +640,11 @@
     context.fillText(`CLEPSYDRA FLOW ${clepsydraFlow}%`, x, y + 69);
     context.restore();
 
-    drawSchematicLabel("SAFE 0-59  /  WARNING 60-79  /  CRITICAL 80+", x, y + 86);
+    drawSchematicLabel(
+      `SAFE 0-${system.pressureZones.safeMax} / WARNING ${system.pressureZones.safeMax + 1}-${system.pressureZones.warningMax} / CRITICAL ${system.pressureZones.criticalMin}+`,
+      x,
+      y + 86
+    );
   }
 
   function getSchematicLayout() {
@@ -1029,6 +1063,7 @@
   centerGateButton.addEventListener("click", toggleCenterGate);
   centerGateButton.addEventListener("focus", () => {
     system.selectedControl = { type: "centerGate", index: 0 };
+    updateSystemState(0);
     updateControlUi();
   });
 

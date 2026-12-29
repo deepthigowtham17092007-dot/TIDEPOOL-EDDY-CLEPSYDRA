@@ -283,6 +283,28 @@ canvas:focus-visible {
   white-space: nowrap;
 }
 
+#pressure-feedback {
+  padding: 3px 5px;
+  border-left: 2px solid #72d69a;
+  border-radius: 3px;
+  color: #a4e7b5;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+#pressure-feedback[data-pressure-state="warning"] {
+  border-left-color: #f0c45e;
+  background: rgba(119, 88, 23, 0.2);
+  color: #ffda7e;
+}
+
+#pressure-feedback[data-pressure-state="critical"] {
+  border-left-color: #ff554d;
+  background: rgba(125, 35, 38, 0.32);
+  color: #ff8b82;
+}
+
 #control-help {
   color: #729393;
   font-family: "DM Mono", monospace;
@@ -311,9 +333,9 @@ canvas:focus-visible {
   }
 
   .control-readout {
-    align-items: center;
-    flex-direction: row;
-    justify-content: space-between;
+    align-items: flex-start;
+    flex-direction: column;
+    justify-content: flex-start;
   }
 }
 
@@ -477,8 +499,18 @@ kbd {
     grid-area: status;
     align-items: center;
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 8px;
+  }
+
+  #pressure-feedback {
+    flex-basis: 100%;
+    text-align: center;
+  }
+
+  #control-help {
+    white-space: normal;
   }
 
   .flow-controls button {
