@@ -24,6 +24,10 @@
   const flowLabel = document.getElementById("flow-label");
   const flowValue = document.getElementById("flow-value");
   const controlStatus = document.getElementById("control-status");
+  const levelReadouts = [
+    document.getElementById("level-a-readout"),
+    document.getElementById("level-b-readout")
+  ];
 
   const width = canvas.width;
   const height = canvas.height;
@@ -39,9 +43,12 @@
     lastFrame: 0,
     elapsed: 0,
     system: {
-      vessels: [{ waterLevel: 55 }, { waterLevel: 45 }],
+      vessels: [
+        { waterLevel: 55, targetWaterLevel: 70 },
+        { waterLevel: 45, targetWaterLevel: 70 }
+      ],
       siphons: [{ flow: 55 }, { flow: 45 }],
-      gates: [{ open: true }, { open: true }],
+      gates: [{ open: false }, { open: false }],
       pressure: 50,
       selectedSiphon: 0,
       selectedControl: { type: "siphon", index: 0 }
@@ -105,8 +112,16 @@
     timeCount.textContent = String(Math.ceil(gameState.timeLeft));
   }
 
+  function updateLevelReadouts() {
+    for (let index = 0; index < system.vessels.length; index += 1) {
+      const vessel = system.vessels[index];
+      levelReadouts[index].textContent = `LEVEL ${Math.floor(vessel.waterLevel)}% / TARGET ${vessel.targetWaterLevel}%`;
+    }
+  }
+
   function updateControlUi() {
     const name = String.fromCharCode(65 + system.selectedSiphon);
+    updateLevelReadouts();
     for (let index = 0; index < siphonButtons.length; index += 1) {
       siphonButtons[index].setAttribute("aria-pressed", String(index === system.selectedSiphon));
     }
@@ -118,14 +133,25 @@
     for (let index = 0; index < gateButtons.length; index += 1) {
       const gateName = String.fromCharCode(65 + index);
       const isOpen = system.gates[index].open;
+      const targetReached = isTargetReached(index);
       gateButtons[index].textContent = `Gate ${gateName}: ${isOpen ? "Open" : "Closed"}`;
+      gateButtons[index].disabled = !isOpen && !targetReached;
       gateButtons[index].setAttribute("aria-pressed", String(isOpen));
-      gateButtons[index].setAttribute("aria-label", `Gate ${gateName} is ${isOpen ? "open" : "closed"}`);
+      gateButtons[index].setAttribute("aria-label", isOpen
+        ? `Gate ${gateName} is open`
+        : targetReached
+          ? `Gate ${gateName} is closed and ready to open`
+          : `Gate ${gateName} is locked until the vessel reaches ${system.vessels[index].targetWaterLevel}%`);
       gateButtons[index].dataset.selected = String(system.selectedControl.type === "gate" && system.selectedControl.index === index);
     }
 
     if (system.selectedControl.type === "gate") {
-      controlStatus.textContent = `Selected: Gate ${name} · Siphon ${name}`;
+      const vessel = system.vessels[system.selectedSiphon];
+      controlStatus.textContent = system.gates[system.selectedSiphon].open
+        ? `Selected: Gate ${name} · Siphon ${name}`
+        : isTargetReached(system.selectedSiphon)
+          ? `Gate ${name} ready · target ${vessel.targetWaterLevel}%`
+          : `Gate ${name} locked · target ${vessel.targetWaterLevel}%`;
     } else if (system.selectedControl.type === "flow") {
       controlStatus.textContent = `Adjusting drip: Siphon ${name}`;
     } else {
@@ -154,21 +180,34 @@
   }
 
   function toggleGate(index) {
+    if (!system.gates[index].open && !isTargetReached(index)) {
+      selectControl("gate", index);
+      return;
+    }
     system.gates[index].open = !system.gates[index].open;
     selectControl("gate", index);
   }
 
+  function isTargetReached(index) {
+    return system.vessels[index].waterLevel >= system.vessels[index].targetWaterLevel;
+  }
+
   function getEffectiveFlow(index) {
-    return system.gates[index].open && system.vessels[index].waterLevel < 100
-      ? system.siphons[index].flow
-      : 0;
+    const vessel = system.vessels[index];
+    if (system.gates[index].open) return vessel.waterLevel > 0 ? system.siphons[index].flow : 0;
+    return vessel.waterLevel < vessel.targetWaterLevel ? system.siphons[index].flow : 0;
   }
 
   function updateSystemState(delta) {
+    const targetStates = system.vessels.map((_, index) => isTargetReached(index));
+    const levelStates = system.vessels.map((vessel) => Math.floor(vessel.waterLevel));
     for (let index = 0; index < system.vessels.length; index += 1) {
       const vessel = system.vessels[index];
       if (gameState.running) {
-        vessel.waterLevel = Math.min(100, vessel.waterLevel + getEffectiveFlow(index) * 0.006 * delta);
+        const flowDelta = getEffectiveFlow(index) * 0.012 * delta;
+        vessel.waterLevel = system.gates[index].open
+          ? Math.max(0, vessel.waterLevel - flowDelta)
+          : Math.min(vessel.targetWaterLevel, vessel.waterLevel + flowDelta);
       }
     }
 
@@ -177,6 +216,12 @@
       totalWaterLevel += vessel.waterLevel;
     }
     system.pressure = Math.round(totalWaterLevel / system.vessels.length);
+
+    const targetChanged = system.vessels.some((_, index) => targetStates[index] !== isTargetReached(index));
+    const levelChanged = system.vessels.some((vessel, index) => levelStates[index] !== Math.floor(vessel.waterLevel));
+    if (targetChanged || levelChanged) {
+      updateControlUi();
+    }
   }
 
   function showOverlay(kind) {
@@ -295,6 +340,7 @@
   function drawVessel(x, y, name, index) {
     const isSelected = system.selectedSiphon === index;
     const waterLevel = system.vessels[index].waterLevel;
+    const targetLevel = system.vessels[index].targetWaterLevel;
     context.save();
     context.lineJoin = "round";
     context.fillStyle = isSelected ? "rgba(25, 95, 92, 0.98)" : "rgba(17, 69, 73, 0.92)";
@@ -328,6 +374,7 @@
     context.clip();
 
     const surfaceY = y + 41 - (waterLevel / 100) * 76;
+    const targetY = y + 41 - (targetLevel / 100) * 76;
     const waterFill = context.createLinearGradient(0, surfaceY, 0, y + 48);
     waterFill.addColorStop(0, "#88d9c0");
     waterFill.addColorStop(1, "#347f80");
@@ -339,10 +386,18 @@
     context.moveTo(x - 27, surfaceY);
     context.quadraticCurveTo(x, surfaceY - 5, x + 27, surfaceY);
     context.stroke();
+    context.strokeStyle = "#ffe4a0";
+    context.lineWidth = 2;
+    context.setLineDash([3, 3]);
+    context.beginPath();
+    context.moveTo(x - 25, targetY);
+    context.lineTo(x + 25, targetY);
+    context.stroke();
+    context.setLineDash([]);
     context.font = "600 8px 'DM Mono', monospace";
     context.textAlign = "center";
     context.fillStyle = "#f0f3d9";
-    context.fillText(`${Math.round(waterLevel)}%`, x, y + 35);
+    context.fillText(`${Math.floor(waterLevel)}%`, x, y + 35);
     context.restore();
 
     context.strokeStyle = isSelected ? "#fff0ab" : "rgba(225, 233, 196, 0.92)";
@@ -367,12 +422,14 @@
     context.restore();
 
     drawSchematicLabel(name, x, y - 93);
+    drawSchematicLabel(`LEVEL ${Math.floor(waterLevel)}% / TARGET ${targetLevel}%`, x, y + 65);
     drawSiphonDrip(x, y, index);
   }
 
   function drawSiphonDrip(x, y, index) {
+    if (!gameState.running || system.gates[index].open) return;
     const flow = getEffectiveFlow(index);
-    if (!gameState.running || flow === 0) return;
+    if (flow === 0) return;
 
     const surfaceY = y + 41 - (system.vessels[index].waterLevel / 100) * 76;
     const dripSpan = Math.max(1, surfaceY - (y - 39));
@@ -493,9 +550,10 @@
   function drawGate(x, y, index) {
     const gate = system.gates[index];
     const isSelected = system.selectedControl.type === "gate" && system.selectedControl.index === index;
+    const targetReached = isTargetReached(index);
     const name = String.fromCharCode(65 + index);
     context.save();
-    context.fillStyle = gate.open ? "#245d5c" : "#a65c4c";
+    context.fillStyle = gate.open ? "#245d5c" : targetReached ? "#557d61" : "#8a594e";
     context.strokeStyle = isSelected ? "#fff0ab" : "#e4d3a6";
     context.lineWidth = isSelected ? 3 : 2;
     context.beginPath();
@@ -517,7 +575,8 @@
     context.stroke();
     context.restore();
 
-    drawSchematicLabel(`GATE ${name} ${gate.open ? "OPEN" : "CLOSED"}`, x, y - 31);
+    const state = gate.open ? "OPEN" : targetReached ? "READY" : "LOCKED";
+    drawSchematicLabel(`GATE ${name} ${state}`, x, y - 31);
   }
 
   function drawSystemSchematic() {
@@ -569,8 +628,18 @@
     context.stroke();
     context.restore();
 
-    drawFlowParticles(0, basinLeft, leftVesselX + 34, vesselY);
-    drawFlowParticles(1, basinRight, rightVesselX - 34, vesselY);
+    drawFlowParticles(
+      0,
+      system.gates[0].open ? leftVesselX + 34 : basinLeft,
+      system.gates[0].open ? basinLeft : leftVesselX + 34,
+      vesselY
+    );
+    drawFlowParticles(
+      1,
+      system.gates[1].open ? rightVesselX - 34 : basinRight,
+      system.gates[1].open ? basinRight : rightVesselX - 34,
+      vesselY
+    );
     drawSchematicLabel("MAIN WATER BASIN", basinX, basinY - basinRadiusY + 21);
     drawVessel(leftVesselX, vesselY, "SIPHON A", 0);
     drawVessel(rightVesselX, vesselY, "SIPHON B", 1);
