@@ -35,6 +35,7 @@
   const flowValue = document.getElementById("flow-value");
   const controlStatus = document.getElementById("control-status");
   const eddyObjective = document.getElementById("eddy-objective");
+  const gateSequenceObjective = document.getElementById("gate-sequence-objective");
   const controlHelp = document.getElementById("control-help");
   const pressureFeedback = document.getElementById("pressure-feedback");
   const hudPlayerDepth = document.getElementById("hud-player-depth");
@@ -84,7 +85,7 @@
       name: "The Narrow Channel",
       title: "Steady the current.",
       eyebrow: "LEVEL 2 · NARROW CHANNEL",
-      target: 65,
+      target: [62, 68, 64],
       tolerance: 1,
       levels: [55, 52, 48],
       flows: [30, 25, 20],
@@ -109,6 +110,8 @@
       ],
       siphons: [{ flow: 30 }, { flow: 25 }],
       gates: [{ open: false }, { open: false }],
+      gateSequenceStep: 0,
+      gateOpenDuration: 0,
       eddies: [],
       eddyTuned: [],
       centerGate: { open: false },
@@ -155,13 +158,15 @@
     gameState.tutorial.flowAdjusted = false;
     gameState.tutorial.step = 1;
     gameState.tutorial.complete = false;
-    system.vessels = settings.levels.map((waterLevel) => ({
+    system.vessels = settings.levels.map((waterLevel, index) => ({
       waterLevel,
-      targetWaterLevel: settings.target,
+      targetWaterLevel: Array.isArray(settings.target) ? settings.target[index] : settings.target,
       targetTolerance: settings.tolerance
     }));
     system.siphons = settings.flows.map((flow) => ({ flow }));
     system.gates = settings.levels.map(() => ({ open: false }));
+    system.gateSequenceStep = 0;
+    system.gateOpenDuration = 0;
     system.eddies = (settings.eddies || []).map(({ phaseOffset }) => ({ phaseOffset }));
     system.eddyTuned = system.eddies.map(() => false);
     system.centerGate.open = false;
@@ -206,10 +211,10 @@
       : gameState.tutorial.step === 2
         ? compact
           ? level === 2
-            ? `Step 2: tune remaining eddies; match all ${system.vessels.length} targets.`
+            ? "Step 2: match each target, then pulse gates A → B → C in order."
             : `Step 2: match all ${system.vessels.length} vessels to ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
           : level === 2
-            ? `Step 2: tune every siphon during its own eddy pass, then match all vessels to ${settings.target}% ±${settings.tolerance}%.`
+            ? `Step 2: tune every siphon during its eddy, match ${getTargetSummary()}, then open and close gates A → B → C in order.`
             : `Step 2: adjust each drip until all ${system.vessels.length} vessels reach ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
         : compact
           ? level === 2
@@ -230,6 +235,22 @@
       const vessel = system.vessels[index];
       levelReadouts[index].textContent = `LEVEL ${Math.floor(vessel.waterLevel)}% / TARGET ${vessel.targetWaterLevel}% ±${vessel.targetTolerance}%`;
     }
+  }
+
+  function getTargetSummary() {
+    return system.vessels.map((vessel, index) =>
+      `${String.fromCharCode(65 + index)} ${vessel.targetWaterLevel}% ±${vessel.targetTolerance}%`
+    ).join(", ");
+  }
+
+  function getGateStatus(index) {
+    if (system.gates[index].open) return "open";
+    if (gameState.currentLevel !== 2) {
+      return isWithinTargetRange(index) ? "ready" : "locked";
+    }
+    if (index < system.gateSequenceStep) return "done";
+    if (index > system.gateSequenceStep) return "wait";
+    return isWithinTargetRange(index) ? "next" : "fill";
   }
 
   function updateControlUi() {
@@ -258,15 +279,28 @@
       const gateName = String.fromCharCode(65 + index);
       const isOpen = system.gates[index].open;
       const targetReached = isWithinTargetRange(index);
-      const gateStatus = isOpen ? "Open" : targetReached ? "Ready" : "Locked";
+      const state = getGateStatus(index);
+      const gateStatus = {
+        open: "Open",
+        ready: "Ready",
+        locked: "Locked",
+        done: "Done",
+        wait: "Wait",
+        next: "Next",
+        fill: "Fill"
+      }[state];
       gateButtons[index].textContent = `Gate ${gateName}: ${gateStatus}`;
       gateButtons[index].disabled = false;
-      gateButtons[index].dataset.gateState = gateStatus.toLowerCase();
+      gateButtons[index].dataset.gateState = state;
       gateButtons[index].setAttribute("aria-pressed", String(isOpen));
       gateButtons[index].setAttribute("aria-label", isOpen
         ? `Gate ${gateName} is open`
-        : targetReached
-          ? `Gate ${gateName} is closed and ready to open`
+        : state === "done"
+          ? `Gate ${gateName} sequence step complete`
+          : state === "wait"
+            ? `Gate ${gateName} is waiting; open Gate ${String.fromCharCode(65 + system.gateSequenceStep)} first`
+            : targetReached
+              ? `Gate ${gateName} is closed and ready to open`
           : `Gate ${gateName} is unavailable until the vessel is within ${system.vessels[index].targetWaterLevel}% plus or minus ${system.vessels[index].targetTolerance}%`);
       gateButtons[index].dataset.selected = String(system.selectedControl.type === "gate" && system.selectedControl.index === index);
     }
@@ -294,15 +328,38 @@
       const vessel = system.vessels[system.selectedSiphon];
       controlStatus.textContent = system.gates[system.selectedSiphon].open
         ? `Selected: Gate ${name} · Siphon ${name}`
-        : isWithinTargetRange(system.selectedSiphon)
-          ? `Gate ${name} ready · target ${vessel.targetWaterLevel}%`
+        : getGateStatus(system.selectedSiphon) === "done"
+          ? `Gate ${name} sequence complete`
+          : getGateStatus(system.selectedSiphon) === "wait"
+            ? `Open Gate ${String.fromCharCode(65 + system.gateSequenceStep)} next.`
+            : isWithinTargetRange(system.selectedSiphon)
+              ? `Gate ${name} ready · target ${vessel.targetWaterLevel}%`
           : `Fill vessel ${name} to ${vessel.targetWaterLevel}% ±${vessel.targetTolerance}%.`;
     } else if (system.selectedControl.type === "flow") {
       controlStatus.textContent = `Adjusting drip: Siphon ${name}`;
     } else {
       controlStatus.textContent = `Selected: Siphon ${name}`;
     }
+    updateGateSequenceObjective();
     updateHud();
+  }
+
+  function updateGateSequenceObjective() {
+    const active = gameState.currentLevel === 2;
+    gateSequenceObjective.hidden = !active;
+    if (!active) return;
+
+    const nextGate = String.fromCharCode(65 + system.gateSequenceStep);
+    const openIndex = system.gates.findIndex((gate) => gate.open);
+    const message = openIndex >= 0
+      ? `GATE SEQUENCE ${system.gateSequenceStep}/${system.gates.length} · ${String.fromCharCode(65 + openIndex)} OPEN · CLOSE TO ADVANCE`
+      : system.gateSequenceStep === system.gates.length
+        ? `GATE SEQUENCE COMPLETE · ALL CLOSED · CENTER NEXT`
+        : `GATE SEQUENCE ${system.gateSequenceStep}/${system.gates.length} · ${nextGate} NEXT`;
+    gateSequenceObjective.textContent = message;
+    gateSequenceObjective.dataset.sequenceState = openIndex >= 0
+      ? "active"
+      : system.gateSequenceStep === system.gates.length ? "complete" : "waiting";
   }
 
   function getPressureState(pressure) {
@@ -334,11 +391,7 @@
       const vessel = system.vessels[index];
       setHudText(hudVesselLevels[index], `${Math.floor(vessel.waterLevel)}% / ${vessel.targetWaterLevel}%`);
       setHudText(hudVesselFlows[index], `DRIP ${system.siphons[index].flow}%`);
-      const gateState = system.gates[index].open
-        ? "open"
-        : isWithinTargetRange(index)
-          ? "ready"
-          : "locked";
+      const gateState = getGateStatus(index);
       if (hudGateStates[index].dataset.gateState !== gateState) hudGateStates[index].dataset.gateState = gateState;
       const displayedGateState = compactHud && gateState === "locked" ? "LOCK" : gateState.toUpperCase();
       setHudText(hudGateStates[index], `${String.fromCharCode(65 + index)} · ${displayedGateState}`);
@@ -358,9 +411,10 @@
 
     const pressureState = getPressureState(system.pressure);
     if (hudPressure.dataset.pressureState !== pressureState) hudPressure.dataset.pressureState = pressureState;
-    setHudText(hudPressureValue, `${system.pressure} kPa`);
+    setHudText(hudPressureValue, `${Math.round(system.pressure)} kPa`);
     setHudText(hudPressureState, pressureState.toUpperCase());
     updateEddyObjective();
+    updateGateSequenceObjective();
   }
 
   function updateEddyObjective() {
@@ -397,7 +451,9 @@
     } else if (pressureState === "warning") {
       message = `WARNING · Above safe pressure. Reduce drip or close a gate before ${zones.criticalMin} kPa.`;
     } else {
-      message = `SAFE · Maximum safe pressure ${zones.safeMax} kPa. Redline ${zones.criticalMin} kPa.`;
+      message = gameState.currentLevel === 2
+        ? `SAFE · Pressure settles when gates close. Redline ${zones.criticalMin} kPa.`
+        : `SAFE · Maximum safe pressure ${zones.safeMax} kPa. Redline ${zones.criticalMin} kPa.`;
     }
 
     if (pressureFeedback.dataset.pressureState !== pressureState) {
@@ -436,11 +492,31 @@
   }
 
   function toggleGate(index) {
-    if (!system.gates[index].open && !isWithinTargetRange(index)) {
+    const gate = system.gates[index];
+    if (gameState.currentLevel === 2 && !gate.open && index !== system.gateSequenceStep) {
+      selectControl("gate", index);
+      controlStatus.textContent = `Gate ${String.fromCharCode(65 + system.gateSequenceStep)} must be opened next.`;
+      return;
+    }
+    if (!gate.open && !isWithinTargetRange(index)) {
       selectControl("gate", index);
       return;
     }
-    system.gates[index].open = !system.gates[index].open;
+    if (gameState.currentLevel === 2 && gate.open && system.gateOpenDuration < 1.5) {
+      selectControl("gate", index);
+      const secondsLeft = Math.ceil(1.5 - system.gateOpenDuration);
+      controlStatus.textContent = `Hold Gate ${String.fromCharCode(65 + index)} open for ${secondsLeft} more second${secondsLeft === 1 ? "" : "s"}.`;
+      return;
+    }
+    gate.open = !gate.open;
+    if (gameState.currentLevel === 2) {
+      if (gate.open) {
+        system.gateOpenDuration = 0;
+      } else {
+        system.gateSequenceStep += 1;
+        system.gateOpenDuration = 0;
+      }
+    }
     selectControl("gate", index);
   }
 
@@ -448,10 +524,18 @@
     const vesselsReady = system.vessels.every((_, index) => isWithinTargetRange(index));
     const eddiesTuned = gameState.currentLevel !== 2
       || (system.eddyTuned.length === system.vessels.length && system.eddyTuned.every(Boolean));
-    return vesselsReady && eddiesTuned;
+    const gatesComplete = gameState.currentLevel !== 2
+      || (system.gateSequenceStep === system.gates.length && system.gates.every((gate) => !gate.open));
+    return vesselsReady && eddiesTuned && gatesComplete;
   }
 
   function getCenterGateRequirementMessage() {
+    if (gameState.currentLevel === 2 && system.gateSequenceStep < system.gates.length) {
+      const nextGate = String.fromCharCode(65 + system.gateSequenceStep);
+      return system.gates[system.gateSequenceStep].open
+        ? `close Gate ${nextGate} after a 1.5-second pressure pulse, then continue the sequence`
+        : `open and close Gate ${nextGate} next; only one side gate at a time`;
+    }
     const vesselsReady = system.vessels.every((_, index) => isWithinTargetRange(index));
     if (!vesselsReady) return `match all ${system.vessels.length} vessel target ranges to open`;
     if (gameState.currentLevel === 2) {
@@ -529,6 +613,9 @@
         );
       }
     }
+    if (gameState.currentLevel === 2 && system.gates.some((gate) => gate.open)) {
+      system.gateOpenDuration += delta;
+    }
 
     let totalWaterLevel = 0;
     let netSiphonFlow = 0;
@@ -551,9 +638,31 @@
       netSiphonFlow += system.gates[index].open ? -activeFlow : activeFlow;
     }
     const averageLevel = totalWaterLevel / system.vessels.length;
-    const flowPressure = (netSiphonFlow / system.vessels.length) * 0.1;
     const clepsydraPressure = system.clepsydraFlow * 0.3;
-    system.pressure = Math.max(0, Math.min(100, Math.round(averageLevel + flowPressure + clepsydraPressure)));
+    if (gameState.currentLevel === 2) {
+      const openGateCount = system.gates.filter((gate) => gate.open).length;
+      const openGateFlow = system.gates.reduce(
+        (total, gate, index) => total + (gate.open ? system.siphons[index].flow : 0),
+        0
+      );
+      const eddyPressure = moonEddies.reduce((total, eddy) => total + eddy.influence, 0) * 2.5;
+      const pressureTarget = Math.max(0, Math.min(
+        100,
+        22
+          + averageLevel * 0.38
+          + (netSiphonFlow / system.vessels.length) * 0.18
+          + openGateCount * 18
+          + openGateFlow * 0.14
+          + (system.centerGate.open ? 10 + system.clepsydraFlow * 0.1 : 0)
+          + eddyPressure
+      ));
+      const pressureResponse = Math.min(1, delta * 1.2);
+      system.pressure += (pressureTarget - system.pressure) * pressureResponse;
+      system.pressure = Math.max(0, Math.min(100, system.pressure));
+    } else {
+      const flowPressure = (netSiphonFlow / system.vessels.length) * 0.1;
+      system.pressure = Math.max(0, Math.min(100, Math.round(averageLevel + flowPressure + clepsydraPressure)));
+    }
     if (targetChanged || levelChanged) {
       updateControlUi();
     }
@@ -585,9 +694,9 @@
     overlayCopy.textContent = won
       ? level === 1
         ? "You matched both vessel targets and opened the clepsydra gate while pressure stayed below the 80 kPa redline. Level 2 is now unlocked."
-        : `You balanced all ${system.vessels.length} vessels and opened the clepsydra gate below the pressure redline.`
+        : `You matched all three targets, pulsed Gates A → B → C in order, and opened Center below the pressure redline.`
       : pressureFailure
-        ? `Pressure reached ${system.pressureZones.criticalMin} kPa, the critical redline. Lower the drip rates and balance all ${system.vessels.length} vessels before reopening the gate.`
+        ? `Pressure reached ${system.pressureZones.criticalMin} kPa, the critical redline. Lower the drip rates, close the active gate, and retry the sequence.`
         : `Adjust the siphon flow gently, match all ${system.vessels.length} target bands, then open the center gate.`;
     startButton.textContent = won && level === 1
       ? "Continue to Level 2"
@@ -598,7 +707,9 @@
       ? "Level 2 is unlocked. Continue now, or restart Level 1 using the control below or R."
       : won || pressureFailure
         ? `Use Restart Level ${level} below or press R to play again.`
-        : `Adjust the siphons, match all ${system.vessels.length} targets, then open Center. Press R to restart.`;
+        : level === 2
+          ? "Adjust each siphon during its eddy, match its target, and pulse Gates A → B → C in order. Press R to restart."
+          : `Adjust the siphons, match all ${system.vessels.length} targets, then open Center. Press R to restart.`;
     overlay.hidden = false;
   }
 
@@ -901,7 +1012,7 @@
     context.textAlign = "center";
     context.font = "700 9px 'DM Mono', monospace";
     context.fillStyle = bandColor;
-    context.fillText(`${pressureBand} · ${pressure} kPa`, x, y + 56);
+    context.fillText(`${pressureBand} · ${Math.round(pressure)} kPa`, x, y + 56);
     context.font = "500 8px 'DM Mono', monospace";
     context.fillStyle = clepsydraFlow > 0 ? "#9de8cf" : "#91aaa2";
     context.fillText(`CLEPSYDRA FLOW ${clepsydraFlow}%`, x, y + 69);
@@ -1004,7 +1115,8 @@
     const isSelected = isCenterGate
       ? system.selectedControl.type === "centerGate"
       : system.selectedControl.type === "gate" && system.selectedControl.index === index;
-    const targetReached = isCenterGate ? isCenterGateReady() : isWithinTargetRange(index);
+    const state = isCenterGate ? (isCenterGateReady() ? "ready" : "locked") : getGateStatus(index);
+    const targetReached = state === "ready" || state === "next" || state === "open" || state === "done";
     context.save();
     context.fillStyle = gate.open ? "#245d5c" : targetReached ? "#557d61" : "#8a594e";
     context.strokeStyle = isSelected ? "#fff0ab" : "#e4d3a6";
@@ -1028,8 +1140,16 @@
     context.stroke();
     context.restore();
 
-    const state = gate.open ? "OPEN" : targetReached ? "READY" : "UNAVAILABLE";
-    drawSchematicLabel(`${label} ${state}`, x, y - 31);
+    const displayState = {
+      open: "OPEN",
+      ready: "READY",
+      next: "NEXT",
+      done: "DONE",
+      wait: "WAIT",
+      fill: "FILL",
+      locked: "UNAVAILABLE"
+    }[state];
+    drawSchematicLabel(`${label} ${displayState}`, x, y - 31);
   }
 
   function drawCenterFlowParticles(startX, endX, y) {
