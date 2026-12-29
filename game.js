@@ -21,31 +21,38 @@
   const continueLevelButton = document.getElementById("continue-level-button");
   const siphonButtons = [
     document.getElementById("siphon-a-select"),
-    document.getElementById("siphon-b-select")
+    document.getElementById("siphon-b-select"),
+    document.getElementById("siphon-c-select")
   ];
   const gateButtons = [
     document.getElementById("gate-a-toggle"),
-    document.getElementById("gate-b-toggle")
+    document.getElementById("gate-b-toggle"),
+    document.getElementById("gate-c-toggle")
   ];
   const centerGateButton = document.getElementById("center-gate-toggle");
   const flowRange = document.getElementById("flow-range");
   const flowLabel = document.getElementById("flow-label");
   const flowValue = document.getElementById("flow-value");
   const controlStatus = document.getElementById("control-status");
+  const controlHelp = document.getElementById("control-help");
   const pressureFeedback = document.getElementById("pressure-feedback");
   const hudPlayerDepth = document.getElementById("hud-player-depth");
   const hudPlayerDepthLabel = document.getElementById("hud-player-depth-label");
+  const systemHud = document.querySelector(".system-hud");
   const hudVesselLevels = [
     document.getElementById("hud-vessel-a-level"),
-    document.getElementById("hud-vessel-b-level")
+    document.getElementById("hud-vessel-b-level"),
+    document.getElementById("hud-vessel-c-level")
   ];
   const hudVesselFlows = [
     document.getElementById("hud-vessel-a-flow"),
-    document.getElementById("hud-vessel-b-flow")
+    document.getElementById("hud-vessel-b-flow"),
+    document.getElementById("hud-vessel-c-flow")
   ];
   const hudGateStates = [
     document.getElementById("hud-gate-a"),
-    document.getElementById("hud-gate-b")
+    document.getElementById("hud-gate-b"),
+    document.getElementById("hud-gate-c")
   ];
   const hudCenterGate = document.getElementById("hud-center-gate");
   const hudPressure = document.querySelector(".hud-pressure");
@@ -53,7 +60,8 @@
   const hudPressureState = document.getElementById("hud-pressure-state");
   const levelReadouts = [
     document.getElementById("level-a-readout"),
-    document.getElementById("level-b-readout")
+    document.getElementById("level-b-readout"),
+    document.getElementById("level-c-readout")
   ];
 
   const width = canvas.width;
@@ -75,8 +83,8 @@
       eyebrow: "LEVEL 2 · NARROW CHANNEL",
       target: 65,
       tolerance: 1,
-      levels: [55, 52],
-      flows: [30, 25]
+      levels: [55, 52, 48],
+      flows: [30, 25, 20]
     }
   };
   const gameState = {
@@ -123,7 +131,7 @@
     restartLevelButton.textContent = `Restart Level ${level}`;
     restartLevelButton.hidden = !gameState.hasStarted;
     gameCard.setAttribute("aria-label", `Level ${level}: ${settings.name} tidepool lesson`);
-    canvas.setAttribute("aria-label", `Level ${level} tidepool lesson with two vessels and a center gate`);
+    canvas.setAttribute("aria-label", `Level ${level} tidepool lesson with ${system.vessels.length} vessels and a center gate`);
     continueLevelButton.hidden = !gameState.level2Unlocked
       || level === 2
       || gameState.outcome === "win";
@@ -139,22 +147,22 @@
     gameState.tutorial.flowAdjusted = false;
     gameState.tutorial.step = 1;
     gameState.tutorial.complete = false;
-    for (let index = 0; index < system.vessels.length; index += 1) {
-      system.vessels[index].waterLevel = settings.levels[index];
-      system.vessels[index].targetWaterLevel = settings.target;
-      system.vessels[index].targetTolerance = settings.tolerance;
-      system.siphons[index].flow = settings.flows[index];
-    }
-    system.gates.forEach((gate) => {
-      gate.open = false;
-    });
+    system.vessels = settings.levels.map((waterLevel) => ({
+      waterLevel,
+      targetWaterLevel: settings.target,
+      targetTolerance: settings.tolerance
+    }));
+    system.siphons = settings.flows.map((flow) => ({ flow }));
+    system.gates = settings.levels.map(() => ({ open: false }));
     system.centerGate.open = false;
     system.clepsydraFlow = 0;
+    system.pressure = 50;
     system.selectedSiphon = 0;
     system.selectedControl = { type: "siphon", index: 0 };
     updateLevelUi();
     updateTutorialProgress();
     updateControlUi();
+    updatePressureFeedback();
   }
 
   function updateTutorialProgress() {
@@ -163,7 +171,7 @@
     if (gameState.tutorial.complete) {
       gameState.tutorial.step = 3;
       lessonStep.textContent = "3 / 3";
-      setTutorialInstruction(`Level ${level} complete: both vessels are balanced.`);
+      setTutorialInstruction(`Level ${level} complete: all ${system.vessels.length} vessels are balanced.`);
       return;
     }
 
@@ -180,11 +188,11 @@
         : `Step 1: change a siphon drip with the slider or [ and ]. Target: ${settings.target}% ±${settings.tolerance}%.`
       : gameState.tutorial.step === 2
         ? compact
-          ? `Step 2: match vessels to ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
-          : `Step 2: adjust both drips until each vessel reaches ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
+          ? `Step 2: match all ${system.vessels.length} vessels to ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
+          : `Step 2: adjust each drip until all ${system.vessels.length} vessels reach ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
         : compact
           ? "Step 3: keep pressure <80 kPa; open Center."
-          : "Step 3: both match. Keep pressure below 80 kPa, then open the center gate.";
+          : `Step 3: all ${system.vessels.length} match. Keep pressure below 80 kPa, then open the center gate.`;
     setTutorialInstruction(instruction);
   }
 
@@ -201,8 +209,14 @@
 
   function updateControlUi() {
     const name = String.fromCharCode(65 + system.selectedSiphon);
+    systemHud.dataset.vesselCount = String(system.vessels.length);
+    document.querySelector(".flow-controls").dataset.vesselCount = String(system.vessels.length);
+    controlHelp.textContent = `Canvas: ${system.vessels.map((_, index) => index + 1).join("/")} select · [ ] drip · C center gate`;
     updateLevelReadouts();
     for (let index = 0; index < siphonButtons.length; index += 1) {
+      const active = index < system.vessels.length;
+      siphonButtons[index].hidden = !active;
+      if (!active) continue;
       siphonButtons[index].setAttribute("aria-pressed", String(index === system.selectedSiphon));
     }
 
@@ -211,6 +225,9 @@
     flowValue.textContent = `${system.siphons[system.selectedSiphon].flow}%`;
 
     for (let index = 0; index < gateButtons.length; index += 1) {
+      const active = index < system.vessels.length;
+      gateButtons[index].hidden = !active;
+      if (!active) continue;
       const gateName = String.fromCharCode(65 + index);
       const isOpen = system.gates[index].open;
       const targetReached = isWithinTargetRange(index);
@@ -235,11 +252,11 @@
       ? "Center gate is open"
       : centerReady
         ? "Center gate is ready to open"
-        : "Center gate unavailable; match both vessel target ranges to open");
+        : `Center gate unavailable; match all ${system.vessels.length} vessel target ranges to open`);
     centerGateButton.dataset.selected = String(system.selectedControl.type === "centerGate");
 
     if (system.selectedControl.type === "centerGate") {
-      controlStatus.textContent = `Center gate ${system.centerGate.open ? "open" : centerReady ? "ready" : "unavailable"} · both targets must match`;
+      controlStatus.textContent = `Center gate ${system.centerGate.open ? "open" : centerReady ? "ready" : "unavailable"} · all ${system.vessels.length} targets must match`;
     } else if (system.selectedControl.type === "gate") {
       const vessel = system.vessels[system.selectedSiphon];
       controlStatus.textContent = system.gates[system.selectedSiphon].open
@@ -266,6 +283,7 @@
   }
 
   function updateHud() {
+    const compactHud = systemHud.clientWidth <= 520;
     const playerDepth = Math.round(
       ((gameState.player.y - gameState.player.radius) / (height - gameState.player.radius * 2)) * 100
     );
@@ -273,7 +291,13 @@
     setHudText(hudPlayerDepth, `${playerDepth}%`);
     setHudText(hudPlayerDepthLabel, `PLAYER · ${depthLabel}`);
 
-    for (let index = 0; index < system.vessels.length; index += 1) {
+    systemHud.dataset.vesselCount = String(system.vessels.length);
+    for (let index = 0; index < hudVesselLevels.length; index += 1) {
+      const active = index < system.vessels.length;
+      const vesselCard = hudVesselLevels[index].closest(".hud-item");
+      if (vesselCard.hidden === active) vesselCard.hidden = !active;
+      if (hudGateStates[index].hidden === active) hudGateStates[index].hidden = !active;
+      if (!active) continue;
       const vessel = system.vessels[index];
       setHudText(hudVesselLevels[index], `${Math.floor(vessel.waterLevel)}% / ${vessel.targetWaterLevel}%`);
       setHudText(hudVesselFlows[index], `DRIP ${system.siphons[index].flow}%`);
@@ -283,7 +307,8 @@
           ? "ready"
           : "locked";
       if (hudGateStates[index].dataset.gateState !== gateState) hudGateStates[index].dataset.gateState = gateState;
-      setHudText(hudGateStates[index], `${String.fromCharCode(65 + index)} · ${gateState.toUpperCase()}`);
+      const displayedGateState = compactHud && gateState === "locked" ? "LOCK" : gateState.toUpperCase();
+      setHudText(hudGateStates[index], `${String.fromCharCode(65 + index)} · ${displayedGateState}`);
     }
 
     const centerState = system.centerGate.open
@@ -292,7 +317,11 @@
         ? "ready"
         : "unavailable";
     if (hudCenterGate.dataset.gateState !== centerState) hudCenterGate.dataset.gateState = centerState;
-    setHudText(hudCenterGate, `CENTER · ${centerState.toUpperCase()}`);
+    const displayedCenterState = compactHud
+      ? centerState === "unavailable" ? "LOCK" : centerState.toUpperCase()
+      : centerState.toUpperCase();
+    setHudText(hudCenterGate, `${compactHud ? "CTR" : "CENTER"} · ${displayedCenterState}`);
+    hudCenterGate.title = `CENTER · ${centerState.toUpperCase()}`;
 
     const pressureState = getPressureState(system.pressure);
     if (hudPressure.dataset.pressureState !== pressureState) hudPressure.dataset.pressureState = pressureState;
@@ -359,7 +388,7 @@
     if (!system.centerGate.open && !isCenterGateReady()) {
       system.selectedControl = { type: "centerGate", index: 0 };
       updateControlUi();
-      controlStatus.textContent = "Fill both vessels to target range to open the center gate.";
+      controlStatus.textContent = `Fill all ${system.vessels.length} vessels to target range to open the center gate.`;
       return;
     }
 
@@ -447,10 +476,10 @@
     overlayCopy.textContent = won
       ? level === 1
         ? "You matched both vessel targets and opened the clepsydra gate while pressure stayed below the 80 kPa redline. Level 2 is now unlocked."
-        : "You held the narrower vessel targets and opened the clepsydra gate below the pressure redline."
+        : `You balanced all ${system.vessels.length} vessels and opened the clepsydra gate below the pressure redline.`
       : pressureFailure
-        ? `Pressure reached ${system.pressureZones.criticalMin} kPa, the critical redline. Lower both drip rates and balance the vessels before reopening the gate.`
-        : "Adjust the siphon flow gently, match both target bands, then open the center gate.";
+        ? `Pressure reached ${system.pressureZones.criticalMin} kPa, the critical redline. Lower the drip rates and balance all ${system.vessels.length} vessels before reopening the gate.`
+        : `Adjust the siphon flow gently, match all ${system.vessels.length} target bands, then open the center gate.`;
     startButton.textContent = won && level === 1
       ? "Continue to Level 2"
       : won || pressureFailure
@@ -460,7 +489,7 @@
       ? "Level 2 is unlocked. Continue now, or restart Level 1 using the control below or R."
       : won || pressureFailure
         ? `Use Restart Level ${level} below or press R to play again.`
-        : "Adjust the siphons, match both targets, then open Center. Press R to restart.";
+        : `Adjust the siphons, match all ${system.vessels.length} targets, then open Center. Press R to restart.`;
     overlay.hidden = false;
   }
 
@@ -786,19 +815,64 @@
     const rightVesselX = width * 0.83;
     const basinLeft = basinX - basinRadiusX + 8;
     const basinRight = basinX + basinRadiusX - 8;
+    const leftGateX = (leftVesselX + 34 + basinLeft) / 2;
+    const rightGateX = (basinRight + rightVesselX - 34) / 2;
+    if (system.vessels.length === 2) {
+      return {
+        basinX,
+        basinY,
+        basinRadiusX,
+        basinRadiusY,
+        vesselY,
+        leftVesselX,
+        rightVesselX,
+        basinLeft,
+        basinRight,
+        leftGateX,
+        rightGateX,
+        centerGateX: basinX,
+        centerGateY: vesselY,
+        pressureX: basinX,
+        pressureY: basinY + 58,
+        vesselNodes: [
+          { x: leftVesselX, y: vesselY },
+          { x: rightVesselX, y: vesselY }
+        ],
+        sideGates: [
+          { x: leftGateX, y: vesselY },
+          { x: rightGateX, y: vesselY }
+        ]
+      };
+    }
+
+    const vesselNodes = [
+      { x: width * 0.15, y: height * 0.7 },
+      { x: width * 0.85, y: height * 0.7 },
+      { x: width * 0.5, y: height * 0.24 }
+    ];
+    const centerGateX = width * 0.5;
+    const centerGateY = height * 0.7;
+    const channelPaths = [
+      { start: { x: vesselNodes[0].x + 34, y: vesselNodes[0].y }, end: { x: centerGateX - 14, y: centerGateY } },
+      { start: { x: centerGateX + 14, y: centerGateY }, end: { x: vesselNodes[1].x - 34, y: vesselNodes[1].y } },
+      { start: { x: vesselNodes[2].x, y: vesselNodes[2].y + 49 }, end: { x: centerGateX, y: centerGateY - 15 } }
+    ];
     return {
       basinX,
-      basinY,
-      basinRadiusX,
-      basinRadiusY,
-      vesselY,
-      leftVesselX,
-      rightVesselX,
-      basinLeft,
-      basinRight,
-      leftGateX: (leftVesselX + 34 + basinLeft) / 2,
-      rightGateX: (basinRight + rightVesselX - 34) / 2,
-      centerGateX: basinX
+      basinY: height * 0.55,
+      basinRadiusX: width * 0.2,
+      basinRadiusY: height * 0.17,
+      vesselY: centerGateY,
+      vesselNodes,
+      sideGates: channelPaths.map(({ start, end }) => ({
+        x: (start.x + end.x) / 2,
+        y: (start.y + end.y) / 2
+      })),
+      channelPaths,
+      centerGateX,
+      centerGateY,
+      pressureX: width * 0.8,
+      pressureY: height * 0.34
     };
   }
 
@@ -817,8 +891,7 @@
     }
   }
 
-  function drawGate(x, y, index, gate = system.gates[index], label = `GATE ${String.fromCharCode(65 + index)}`) {
-    const isCenterGate = index === 2;
+  function drawGate(x, y, index, gate = system.gates[index], label = `GATE ${String.fromCharCode(65 + index)}`, isCenterGate = false) {
     const isSelected = isCenterGate
       ? system.selectedControl.type === "centerGate"
       : system.selectedControl.type === "gate" && system.selectedControl.index === index;
@@ -862,7 +935,91 @@
     }
   }
 
+  function drawBranchFlowParticles(index, path) {
+    const flow = getEffectiveFlow(index);
+    if (flow === 0) return;
+
+    const particleCount = Math.ceil(flow / 25);
+    for (let particle = 0; particle < particleCount; particle += 1) {
+      const progress = (gameState.elapsed * flow * 0.003 + particle / particleCount) % 1;
+      const pathProgress = system.gates[index].open ? 1 - progress : progress;
+      const x = path.start.x + (path.end.x - path.start.x) * pathProgress;
+      const y = path.start.y + (path.end.y - path.start.y) * pathProgress;
+      context.fillStyle = index === system.selectedSiphon ? "#fff0ab" : "#b7f4df";
+      context.beginPath();
+      context.arc(x, y, 2.5, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  function drawThreeVesselCenterFlow(paths) {
+    if (system.clepsydraFlow === 0) return;
+    const particleCount = Math.max(2, Math.ceil(system.clepsydraFlow / 30));
+    for (const path of paths) {
+      for (let index = 0; index < particleCount; index += 1) {
+        const progress = (gameState.elapsed * system.clepsydraFlow * 0.003 + index / particleCount) % 1;
+        const x = path.start.x + (path.end.x - path.start.x) * progress;
+        const y = path.start.y + (path.end.y - path.start.y) * progress;
+        context.fillStyle = "#fff0ab";
+        context.beginPath();
+        context.arc(x, y, 2.5, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+  }
+
+  function drawThreeVesselSchematic(layout) {
+    context.save();
+    context.fillStyle = "rgba(12, 72, 76, 0.35)";
+    context.strokeStyle = "rgba(220, 237, 196, 0.82)";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.ellipse(layout.basinX, layout.basinY, layout.basinRadiusX, layout.basinRadiusY, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    context.strokeStyle = "rgba(182, 232, 205, 0.52)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(layout.basinX, layout.basinY + 10, layout.basinRadiusX - 12, layout.basinRadiusY - 13, 0, 0.16, Math.PI - 0.16);
+    context.stroke();
+
+    for (const path of layout.channelPaths) {
+      context.lineCap = "round";
+      context.strokeStyle = "#e1c995";
+      context.lineWidth = 19;
+      context.beginPath();
+      context.moveTo(path.start.x, path.start.y);
+      context.lineTo(path.end.x, path.end.y);
+      context.stroke();
+      context.strokeStyle = "rgba(23, 86, 91, 0.96)";
+      context.lineWidth = 11;
+      context.beginPath();
+      context.moveTo(path.start.x, path.start.y);
+      context.lineTo(path.end.x, path.end.y);
+      context.stroke();
+    }
+    context.restore();
+
+    layout.channelPaths.forEach((path, index) => drawBranchFlowParticles(index, path));
+    drawThreeVesselCenterFlow(layout.channelPaths);
+    drawSchematicLabel("CLEPSYDRA BASIN", width * 0.74, layout.basinY + 3);
+    layout.vesselNodes.forEach((node, index) => {
+      drawVessel(node.x, node.y, `SIPHON ${String.fromCharCode(65 + index)}`, index);
+    });
+    layout.sideGates.forEach((gate, index) => {
+      drawGate(gate.x, gate.y, index);
+    });
+    drawGate(layout.centerGateX, layout.centerGateY, system.gates.length, system.centerGate, "CENTER GATE", true);
+    drawPressureGauge(layout.pressureX, layout.pressureY, system.pressure, system.clepsydraFlow);
+  }
+
   function drawSystemSchematic() {
+    const layout = getSchematicLayout();
+    if (system.vessels.length > 2) {
+      drawThreeVesselSchematic(layout);
+      return;
+    }
     const {
       basinX,
       basinY,
@@ -876,7 +1033,7 @@
       leftGateX,
       rightGateX,
       centerGateX
-    } = getSchematicLayout();
+    } = layout;
 
     context.save();
     context.fillStyle = "rgba(12, 72, 76, 0.35)";
@@ -939,7 +1096,7 @@
     drawGate(leftGateX, vesselY, 0);
     drawGate(rightGateX, vesselY, 1);
 
-    drawGate(centerGateX, vesselY, 2, system.centerGate, "CENTER GATE");
+    drawGate(centerGateX, vesselY, 2, system.centerGate, "CENTER GATE", true);
     drawPressureGauge(basinX, basinY + 58, system.pressure, system.clepsydraFlow);
   }
 
@@ -1096,20 +1253,20 @@
 
   function getCanvasControl(point) {
     const layout = getSchematicLayout();
-    const gates = [layout.leftGateX, layout.rightGateX];
-    for (let index = 0; index < gates.length; index += 1) {
-      if (Math.abs(point.x - gates[index]) <= 25 && Math.abs(point.y - layout.vesselY) <= 38) {
+    for (let index = 0; index < layout.sideGates.length; index += 1) {
+      const gate = layout.sideGates[index];
+      if (Math.abs(point.x - gate.x) <= 25 && Math.abs(point.y - gate.y) <= 38) {
         return { type: "gate", index };
       }
     }
 
-    if (Math.abs(point.x - layout.centerGateX) <= 23 && Math.abs(point.y - layout.vesselY) <= 24) {
+    if (Math.abs(point.x - layout.centerGateX) <= 23 && Math.abs(point.y - layout.centerGateY) <= 24) {
       return { type: "centerGate", index: 0 };
     }
 
-    const vessels = [layout.leftVesselX, layout.rightVesselX];
-    for (let index = 0; index < vessels.length; index += 1) {
-      if (Math.abs(point.x - vessels[index]) <= 43 && Math.abs(point.y - layout.vesselY) <= 57) {
+    for (let index = 0; index < layout.vesselNodes.length; index += 1) {
+      const vessel = layout.vesselNodes[index];
+      if (Math.abs(point.x - vessel.x) <= 43 && Math.abs(point.y - vessel.y) <= 57) {
         return { type: "siphon", index };
       }
     }
@@ -1174,7 +1331,7 @@
     if (event.target instanceof HTMLButtonElement) return;
 
     if (event.target === canvas) {
-      if (key === "1" || key === "2") {
+      if (["1", "2", "3"].includes(key) && Number(key) <= system.vessels.length) {
         event.preventDefault();
         selectControl("siphon", Number(key) - 1);
         return;

@@ -1,15 +1,18 @@
 # Tidepool - Level 1: The Calm Cove
 
-A standalone 2D browser lesson featuring a sheltered tidepool, two siphon
-vessels, and a central clepsydra gate. Open `index.html` in a modern browser;
-no install or build step is required.
+A standalone 2D browser lesson featuring a sheltered tidepool, connected
+siphon vessels, and a central clepsydra gate. Open `index.html` in a modern
+browser; no install or build step is required.
 
 ## Levels
 
 - Use the start screen to begin Level 1, the calm tidepool lesson. Adjust flow,
   match both vessel targets at 70% (±2%), then open the center gate.
 - A safe Level 1 completion unlocks **Continue to Level 2**, a narrower target
-  lesson at 65% (±1%).
+  lesson at 65% (±1%) with three connected vessels, each with a siphon and gate.
+- Select vessels with the on-screen controls or canvas keys `1`, `2`, and `3`
+  (Level 1 uses only `1` and `2`). Adjust the selected siphon with `[` and `]`,
+  then match every active vessel before opening the center gate.
 - **Restart Level** stays available during both levels; press `R` for the same
   instant restart. The Continue option appears only after Level 1 is won.
 

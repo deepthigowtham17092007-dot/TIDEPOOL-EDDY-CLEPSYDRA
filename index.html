@@ -31,7 +31,7 @@
           </div>
         </div>
 
-        <div class="system-hud" aria-label="Live water-system HUD">
+        <div class="system-hud" data-vessel-count="2" aria-label="Live water-system HUD">
           <div class="hud-item hud-current">
             <span class="hud-label">SWIM DEPTH</span>
             <strong class="hud-value" id="hud-player-depth">50%</strong>
@@ -47,11 +47,17 @@
             <strong class="hud-value" id="hud-vessel-b-level">52% / 70%</strong>
             <span class="hud-detail" id="hud-vessel-b-flow">DRIP 25%</span>
           </div>
+          <div class="hud-item hud-vessel-c" hidden>
+            <span class="hud-label">VESSEL C · LEVEL / TARGET</span>
+            <strong class="hud-value" id="hud-vessel-c-level">48% / 65%</strong>
+            <span class="hud-detail" id="hud-vessel-c-flow">DRIP 20%</span>
+          </div>
           <div class="hud-item hud-gates">
             <span class="hud-label">GATES</span>
             <div class="hud-gate-list">
               <span id="hud-gate-a" data-gate-state="unavailable">A · LOCKED</span>
               <span id="hud-gate-b" data-gate-state="unavailable">B · LOCKED</span>
+              <span id="hud-gate-c" data-gate-state="unavailable" hidden>C · LOCKED</span>
               <span id="hud-center-gate" data-gate-state="unavailable">CENTER · UNAVAILABLE</span>
             </div>
           </div>
@@ -85,6 +91,9 @@
             <button id="siphon-b-select" type="button" aria-pressed="false">
               <span>Siphon B</span><span class="siphon-level" id="level-b-readout">LEVEL 52% / TARGET 70% ±2%</span>
             </button>
+            <button id="siphon-c-select" type="button" aria-pressed="false" hidden>
+              <span>Siphon C</span><span class="siphon-level" id="level-c-readout">LEVEL 48% / TARGET 65% ±1%</span>
+            </button>
           </div>
           <label class="flow-adjust" for="flow-range">
             <span id="flow-label">DRIP · SIPHON A</span>
@@ -94,6 +103,7 @@
           <div class="gate-toggles" role="group" aria-label="Open or close a gate">
             <button id="gate-a-toggle" type="button" aria-pressed="false" aria-label="Gate A is locked until the vessel reaches 70%" data-selected="false" disabled>Gate A: Closed</button>
             <button id="gate-b-toggle" type="button" aria-pressed="false" aria-label="Gate B is locked until the vessel reaches 70%" data-selected="false" disabled>Gate B: Closed</button>
+            <button id="gate-c-toggle" type="button" aria-pressed="false" aria-label="Gate C is locked until the vessel reaches 65%" data-selected="false" disabled hidden>Gate C: Closed</button>
             <button id="center-gate-toggle" type="button" aria-pressed="false" aria-label="Center gate unavailable until both vessels match their target ranges" data-selected="false" data-gate-state="unavailable">Center: Unavailable</button>
           </div>
           <div class="control-readout">
@@ -101,7 +111,7 @@
             <button id="restart-level-button" type="button" aria-keyshortcuts="R">Restart Level 1</button>
             <button id="continue-level-button" type="button" hidden>Continue to Level 2</button>
             <span id="pressure-feedback" role="status" aria-live="polite">SAFE · Maximum safe pressure 59 kPa. Redline 80 kPa.</span>
-            <span id="control-help">Canvas: 1/2 select · [ ] drip · C center gate</span>
+            <span id="control-help">Canvas: 1/2/3 select · [ ] drip · C center gate</span>
           </div>
         </div>
       </section>

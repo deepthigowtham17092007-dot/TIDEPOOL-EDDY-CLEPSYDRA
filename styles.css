@@ -11,6 +11,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   min-width: 320px;
   height: 100vh;
@@ -159,6 +163,11 @@ h1 {
   background: rgba(5, 28, 35, 0.58);
 }
 
+.system-hud[data-vessel-count="3"] {
+  grid-template-columns: minmax(0, 0.65fr) repeat(3, minmax(0, 0.8fr)) minmax(0, 1.5fr) minmax(0, 0.75fr);
+  grid-template-areas: "current vessel-a vessel-b vessel-c gates pressure";
+}
+
 .hud-current {
   grid-area: current;
 }
@@ -304,11 +313,45 @@ canvas:focus-visible {
 .flow-controls {
   display: grid;
   grid-template-columns: auto minmax(150px, 1fr) auto minmax(155px, auto);
+  grid-template-areas: "pick flow gates status";
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
   border-top: 1px solid rgba(175, 216, 192, 0.18);
   background: #0c2b37;
+}
+
+.siphon-picker {
+  grid-area: pick;
+}
+
+.flow-adjust {
+  grid-area: flow;
+}
+
+.gate-toggles {
+  grid-area: gates;
+}
+
+.control-readout {
+  grid-area: status;
+}
+
+.flow-controls[data-vessel-count="3"] {
+  grid-template-columns: minmax(0, 1.2fr) minmax(130px, 0.7fr) minmax(0, 1.4fr) minmax(130px, 1fr);
+  grid-template-areas: "pick flow gates status";
+}
+
+.flow-controls[data-vessel-count="3"] .siphon-picker button {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.flow-controls[data-vessel-count="3"] .gate-toggles button {
+  min-width: 0;
+  flex: 1 1 0;
+  padding-right: 5px;
+  padding-left: 5px;
 }
 
 .siphon-picker,
@@ -476,24 +519,50 @@ canvas:focus-visible {
   .hud-gate-list {
     flex-wrap: wrap;
   }
+
+  .system-hud[data-vessel-count="3"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "current vessel-a vessel-b pressure"
+      "vessel-c gates gates gates";
+  }
 }
 
 @container (max-width: 520px) {
-  .system-hud {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .system-hud[data-vessel-count="2"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas:
-      "current pressure"
-      "vessel-a vessel-b"
-      "gates gates";
+      "vessel-a vessel-b pressure"
+      "gates gates gates";
+  }
+
+  .system-hud[data-vessel-count="2"] .hud-current,
+  .system-hud[data-vessel-count="3"] .hud-current,
+  .system-hud[data-vessel-count="2"] .hud-pressure .hud-detail,
+  .system-hud[data-vessel-count="3"] .hud-pressure .hud-detail {
+    display: none;
+  }
+
+  .system-hud[data-vessel-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      "vessel-a vessel-b vessel-c"
+      "gates gates pressure";
+  }
+
+  .system-hud[data-vessel-count="3"] .hud-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
 @container (max-width: 340px) {
-  .system-hud {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .system-hud[data-vessel-count="2"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas:
-      "current vessel-a vessel-b pressure"
-      "gates gates gates gates";
+      "vessel-a vessel-b pressure"
+      "gates gates gates";
   }
 }
 
@@ -512,9 +581,17 @@ canvas:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .flow-controls[data-vessel-count="3"] .siphon-picker {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .siphon-picker button {
     min-width: 0;
     align-items: center;
+  }
+
+  .flow-controls[data-vessel-count="3"] .gate-toggles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .control-readout {
@@ -644,19 +721,45 @@ kbd {
   }
 
   .hud-item {
-    min-height: 41px;
-    padding: 4px 7px;
+    min-height: 36px;
+    padding: 3px 5px;
+  }
+
+  .hud-gate-list {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+
+  .hud-gate-list span {
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 3px 2px;
+    font-size: 7px;
+    text-align: center;
+  }
+
+  .siphon-level {
+    display: none;
   }
 
   .flow-controls {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas:
-      "pick"
-      "flow"
-      "gates"
-      "status";
-    gap: 7px;
-    padding: 8px;
+      "pick pick"
+      "gates gates"
+      "flow flow"
+      "status status";
+    gap: 5px;
+    padding: 6px 8px;
+  }
+
+  .flow-controls[data-vessel-count="3"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "pick pick"
+      "gates gates"
+      "flow flow"
+      "status status";
   }
 
   .siphon-picker {
@@ -678,11 +781,20 @@ kbd {
 
   .gate-toggles button {
     min-width: 0;
-    white-space: normal;
+    overflow: hidden;
+    padding-right: 3px;
+    padding-left: 3px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .gate-toggles button:last-child {
-    grid-column: 1 / -1;
+  .gate-toggles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .flow-controls[data-vessel-count="3"] .gate-toggles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .control-readout {
@@ -696,11 +808,14 @@ kbd {
 
   #pressure-feedback {
     flex-basis: 100%;
+    overflow: hidden;
     text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   #control-help {
-    white-space: normal;
+    display: none;
   }
 
   .flow-controls button {
