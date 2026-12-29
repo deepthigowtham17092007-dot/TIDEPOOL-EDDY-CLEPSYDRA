@@ -39,13 +39,13 @@
           </div>
           <div class="hud-item hud-vessel-a">
             <span class="hud-label">VESSEL A · LEVEL / TARGET</span>
-            <strong class="hud-value" id="hud-vessel-a-level">55% / 70%</strong>
-            <span class="hud-detail" id="hud-vessel-a-flow">DRIP 55%</span>
+            <strong class="hud-value" id="hud-vessel-a-level">56% / 70%</strong>
+            <span class="hud-detail" id="hud-vessel-a-flow">DRIP 30%</span>
           </div>
           <div class="hud-item hud-vessel-b">
             <span class="hud-label">VESSEL B · LEVEL / TARGET</span>
-            <strong class="hud-value" id="hud-vessel-b-level">45% / 70%</strong>
-            <span class="hud-detail" id="hud-vessel-b-flow">DRIP 45%</span>
+            <strong class="hud-value" id="hud-vessel-b-level">52% / 70%</strong>
+            <span class="hud-detail" id="hud-vessel-b-flow">DRIP 25%</span>
           </div>
           <div class="hud-item hud-gates">
             <span class="hud-label">GATES</span>
@@ -57,7 +57,7 @@
           </div>
           <div class="hud-item hud-pressure" data-pressure-state="safe">
             <span class="hud-label">PRESSURE</span>
-            <strong class="hud-value" id="hud-pressure-value">55 kPa</strong>
+            <strong class="hud-value" id="hud-pressure-value">57 kPa</strong>
             <span class="hud-detail" id="hud-pressure-state">SAFE</span>
           </div>
         </div>
@@ -73,23 +73,23 @@
               <h2 id="overlay-title">Welcome to Level 1</h2>
               <p class="overlay-copy" id="overlay-copy">Adjust a siphon drip, match both vessel levels to their targets, then open the center gate. Take your time; this cove has no timer or hazards.</p>
               <button id="start-button" type="button">Begin Level 1 <span aria-hidden="true">→</span></button>
-              <p class="key-hint">Choose Siphon A or B, adjust its drip, and match both targets before opening Center.</p>
+              <p class="key-hint" id="overlay-hint">Choose Siphon A or B, adjust its drip, and match both targets before opening Center.</p>
             </div>
           </div>
         </div>
         <div class="flow-controls" aria-label="Siphon and gate controls">
           <div class="siphon-picker" role="group" aria-label="Select a siphon. Each button shows current level and target.">
             <button id="siphon-a-select" type="button" aria-pressed="true">
-              <span>Siphon A</span><span class="siphon-level" id="level-a-readout">LEVEL 55% / TARGET 70% ±2%</span>
+              <span>Siphon A</span><span class="siphon-level" id="level-a-readout">LEVEL 56% / TARGET 70% ±2%</span>
             </button>
             <button id="siphon-b-select" type="button" aria-pressed="false">
-              <span>Siphon B</span><span class="siphon-level" id="level-b-readout">LEVEL 45% / TARGET 70% ±2%</span>
+              <span>Siphon B</span><span class="siphon-level" id="level-b-readout">LEVEL 52% / TARGET 70% ±2%</span>
             </button>
           </div>
           <label class="flow-adjust" for="flow-range">
-            <span id="flow-label">FLOW · SIPHON A</span>
-            <input id="flow-range" type="range" min="0" max="100" step="5" value="55">
-            <output id="flow-value" for="flow-range">55%</output>
+            <span id="flow-label">DRIP · SIPHON A</span>
+            <input id="flow-range" type="range" min="0" max="100" step="5" value="30">
+            <output id="flow-value" for="flow-range">30%</output>
           </label>
           <div class="gate-toggles" role="group" aria-label="Open or close a gate">
             <button id="gate-a-toggle" type="button" aria-pressed="false" aria-label="Gate A is locked until the vessel reaches 70%" data-selected="false" disabled>Gate A: Closed</button>

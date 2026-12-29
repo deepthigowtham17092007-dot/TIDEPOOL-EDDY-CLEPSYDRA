@@ -9,6 +9,7 @@
   const overlayEyebrow = document.getElementById("overlay-eyebrow");
   const overlayTitle = document.getElementById("overlay-title");
   const overlayCopy = document.getElementById("overlay-copy");
+  const overlayHint = document.getElementById("overlay-hint");
   const lessonStep = document.getElementById("lesson-step");
   const lessonInstruction = document.getElementById("lesson-instruction");
   const siphonButtons = [
@@ -122,7 +123,7 @@
       ? "Step 1: change either siphon's drip rate with the slider or [ and ]."
       : gameState.tutorial.step === 2
         ? "Step 2: adjust both drips until each vessel reaches its 68-72% target band."
-        : "Step 3: both vessels match. Open the center gate to finish Level 1.";
+        : "Step 3: both match. Keep pressure below 80 kPa, then open the center gate.";
   }
 
   function updateLevelReadouts() {
@@ -299,14 +300,6 @@
     system.centerGate.open = !system.centerGate.open;
     system.selectedControl = { type: "centerGate", index: 0 };
     updateControlUi();
-    if (system.centerGate.open) completeLevelOne();
-  }
-
-  function completeLevelOne() {
-    gameState.tutorial.complete = true;
-    gameState.running = false;
-    updateTutorialProgress();
-    showOverlay("lesson");
   }
 
   function isWithinTargetRange(index) {
@@ -364,29 +357,34 @@
     updatePressureFeedback();
     if (gameState.running && system.pressure >= system.pressureZones.criticalMin) {
       endGame("pressure");
+    } else if (gameState.running && system.centerGate.open && isCenterGateReady()) {
+      endGame("win");
     }
   }
 
   function showOverlay(kind) {
-    const lessonComplete = kind === "lesson";
+    const won = kind === "win";
     const pressureFailure = kind === "pressure";
-    overlayIcon.textContent = lessonComplete ? "✧" : "↻";
-    overlayEyebrow.textContent = lessonComplete
+    overlayIcon.textContent = won ? "✧" : "↻";
+    overlayEyebrow.textContent = won
       ? "LEVEL 1 COMPLETE"
       : pressureFailure
         ? "PRESSURE REDLINE"
         : "THE TIDE HAS TURNED";
-    overlayTitle.textContent = lessonComplete
+    overlayTitle.textContent = won
       ? "The tide is balanced."
       : pressureFailure
-        ? "Pressure overload"
+        ? "Pressure critical."
         : "Try Level 1 again?";
-    overlayCopy.textContent = lessonComplete
-      ? "You adjusted the siphon flow, matched both vessel levels, and opened the clepsydra gate."
+    overlayCopy.textContent = won
+      ? "You matched both vessel targets and opened the clepsydra gate while pressure stayed below the 80 kPa redline."
       : pressureFailure
-        ? `Pressure crossed the ${system.pressureZones.criticalMin} kPa redline. Lower the drip rates before trying again.`
+        ? `Pressure reached ${system.pressureZones.criticalMin} kPa, the critical redline. Lower both drip rates and balance the vessels before reopening the gate.`
         : "Adjust the siphon flow gently, match both target bands, then open the center gate.";
-    startButton.innerHTML = `${lessonComplete || pressureFailure ? "Replay Level 1" : "Begin Level 1"} <span aria-hidden="true">→</span>`;
+    startButton.innerHTML = `${won || pressureFailure ? "Restart Level 1" : "Begin Level 1"} <span aria-hidden="true">→</span>`;
+    overlayHint.textContent = won || pressureFailure
+      ? "Choose Restart Level 1 or press R to try again."
+      : "Choose the siphons, adjust their drips, match both targets, then open Center.";
     overlay.hidden = false;
   }
 
@@ -400,6 +398,8 @@
 
   function endGame(reason) {
     gameState.running = false;
+    gameState.tutorial.complete = reason === "win";
+    updateTutorialProgress();
     showOverlay(reason);
     startButton.focus();
   }
@@ -1076,6 +1076,11 @@
 
   document.addEventListener("keydown", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (key === "r" && !event.repeat) {
+      event.preventDefault();
+      startGame();
+      return;
+    }
     if (event.target instanceof HTMLInputElement && event.target.type === "range") return;
     if (event.target instanceof HTMLButtonElement) return;
 
