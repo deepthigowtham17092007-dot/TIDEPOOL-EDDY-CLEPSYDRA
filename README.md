@@ -10,13 +10,16 @@ browser; no install or build step is required.
   match both vessel targets at 70% (±2%), then open the center gate.
 - A safe Level 1 completion unlocks **Continue to Level 2**, a narrower target
   lesson at 65% (±1%) with three connected vessels, each with a siphon and gate.
+- Level 2 adds three marked moon eddies on the vessel channels. Their paths
+  repeat every 18 seconds with staggered phases: `PUSH` raises nearby water and
+  `PULL` draws it down, so watch each eddy label while balancing its vessel.
 - Select vessels with the on-screen controls or canvas keys `1`, `2`, and `3`
   (Level 1 uses only `1` and `2`). Adjust the selected siphon with `[` and `]`,
   then match every active vessel before opening the center gate.
 - **Restart Level** stays available during both levels; press `R` for the same
   instant restart. The Continue option appears only after Level 1 is won.
 
-Neither level has a timer, pearl hunt, or hazard. The pressure gauge still
-shows safe, warning, and critical zones. Opening the center gate completes the
-current level only if pressure stays below the 80 kPa redline; crossing it shows
-the pressure loss screen.
+Neither level has a countdown timer, pearl hunt, or collision hazard. The
+pressure gauge still shows safe, warning, and critical zones. Opening the
+center gate completes the current level only if pressure stays below the
+80 kPa redline; crossing it shows the pressure loss screen.

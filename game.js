@@ -67,6 +67,7 @@
   const width = canvas.width;
   const height = canvas.height;
   const keys = new Set();
+  const moonEddyColors = ["#ffb6d2", "#ffe07c", "#a9d8ff"];
   const levelSettings = {
     1: {
       name: "The Calm Cove",
@@ -84,7 +85,9 @@
       target: 65,
       tolerance: 1,
       levels: [55, 52, 48],
-      flows: [30, 25, 20]
+      flows: [30, 25, 20],
+      eddyPeriod: 18,
+      eddies: [{ phaseOffset: 0 }, { phaseOffset: 1 / 3 }, { phaseOffset: 2 / 3 }]
     }
   };
   const gameState = {
@@ -104,6 +107,7 @@
       ],
       siphons: [{ flow: 30 }, { flow: 25 }],
       gates: [{ open: false }, { open: false }],
+      eddies: [],
       centerGate: { open: false },
       clepsydraFlow: 0,
       pressure: 50,
@@ -130,8 +134,9 @@
     levelIndicator.textContent = String(level);
     restartLevelButton.textContent = `Restart Level ${level}`;
     restartLevelButton.hidden = !gameState.hasStarted;
-    gameCard.setAttribute("aria-label", `Level ${level}: ${settings.name} tidepool lesson`);
-    canvas.setAttribute("aria-label", `Level ${level} tidepool lesson with ${system.vessels.length} vessels and a center gate`);
+    const eddyDescription = level === 2 ? " with moving moon tide eddies" : "";
+    gameCard.setAttribute("aria-label", `Level ${level}: ${settings.name} tidepool lesson${eddyDescription}`);
+    canvas.setAttribute("aria-label", `Level ${level} tidepool lesson with ${system.vessels.length} vessels, a center gate${eddyDescription}`);
     continueLevelButton.hidden = !gameState.level2Unlocked
       || level === 2
       || gameState.outcome === "win";
@@ -154,6 +159,7 @@
     }));
     system.siphons = settings.flows.map((flow) => ({ flow }));
     system.gates = settings.levels.map(() => ({ open: false }));
+    system.eddies = (settings.eddies || []).map(({ phaseOffset }) => ({ phaseOffset }));
     system.centerGate.open = false;
     system.clepsydraFlow = 0;
     system.pressure = 50;
@@ -184,15 +190,27 @@
     const compact = window.innerHeight <= 480;
     const instruction = gameState.tutorial.step === 1
       ? compact
-        ? "Step 1: change a siphon drip rate."
-        : `Step 1: change a siphon drip with the slider or [ and ]. Target: ${settings.target}% ±${settings.tolerance}%.`
+        ? level === 2
+          ? "Step 1: eddies PUSH water up and PULL it down."
+          : "Step 1: change a siphon drip rate."
+        : level === 2
+          ? `Step 1: adjust a drip. Moon eddies loop every ${settings.eddyPeriod}s; PUSH raises and PULL lowers nearby vessels.`
+          : `Step 1: change a siphon drip with the slider or [ and ]. Target: ${settings.target}% ±${settings.tolerance}%.`
       : gameState.tutorial.step === 2
         ? compact
-          ? `Step 2: match all ${system.vessels.length} vessels to ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
-          : `Step 2: adjust each drip until all ${system.vessels.length} vessels reach ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
+          ? level === 2
+            ? `Step 2: match all ${system.vessels.length} targets; watch eddy PUSH/PULL.`
+            : `Step 2: match all ${system.vessels.length} vessels to ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
+          : level === 2
+            ? `Step 2: match every vessel to ${settings.target}% ±${settings.tolerance}%. Follow each eddy along its channel; its label previews the push or pull.`
+            : `Step 2: adjust each drip until all ${system.vessels.length} vessels reach ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
         : compact
-          ? "Step 3: keep pressure <80 kPa; open Center."
-          : `Step 3: all ${system.vessels.length} match. Keep pressure below 80 kPa, then open the center gate.`;
+          ? level === 2
+            ? "Step 3: time the center gate between eddy passes; stay <80 kPa."
+            : "Step 3: keep pressure <80 kPa; open Center."
+          : level === 2
+            ? `Step 3: all ${system.vessels.length} match. Watch the moving eddies, keep pressure below 80 kPa, then open Center.`
+            : `Step 3: all ${system.vessels.length} match. Keep pressure below 80 kPa, then open the center gate.`;
     setTutorialInstruction(instruction);
   }
 
@@ -408,16 +426,48 @@
     return vessel.waterLevel < vessel.targetWaterLevel ? system.siphons[index].flow : 0;
   }
 
+  function getMoonEddyStates(layout = getSchematicLayout()) {
+    if (gameState.currentLevel !== 2 || system.eddies.length === 0) return [];
+
+    const period = levelSettings[2].eddyPeriod;
+    return system.eddies.map((eddy, index) => {
+      const path = layout.channelPaths[index];
+      const vessel = layout.vesselNodes[index];
+      const cyclePosition = (gameState.elapsed / period + eddy.phaseOffset) % 1;
+      const progress = cyclePosition < 0.5 ? cyclePosition * 2 : (1 - cyclePosition) * 2;
+      const movingTowardVessel = cyclePosition >= 0.5;
+      const x = path.start.x + (path.end.x - path.start.x) * progress;
+      const y = path.start.y + (path.end.y - path.start.y) * progress;
+      const distanceToVessel = Math.hypot(x - vessel.x, y - vessel.y);
+
+      return {
+        index,
+        x,
+        y,
+        progress,
+        movingTowardVessel,
+        direction: movingTowardVessel ? 1 : -1,
+        influence: Math.max(0, 1 - distanceToVessel / 120)
+      };
+    });
+  }
+
   function updateSystemState(delta) {
     const targetStates = system.vessels.map((_, index) => isWithinTargetRange(index));
     const levelStates = system.vessels.map((vessel) => Math.floor(vessel.waterLevel));
+    const moonEddies = gameState.currentLevel === 2 ? getMoonEddyStates() : [];
     for (let index = 0; index < system.vessels.length; index += 1) {
       const vessel = system.vessels[index];
       if (gameState.running) {
         const flowDelta = getEffectiveFlow(index) * 0.012 * delta;
-        vessel.waterLevel = system.gates[index].open
-          ? Math.max(0, vessel.waterLevel - flowDelta)
-          : Math.min(vessel.targetWaterLevel, vessel.waterLevel + flowDelta);
+        const flowDirection = system.gates[index].open ? -1 : 1;
+        const eddy = moonEddies[index];
+        const eddyDelta = eddy ? eddy.direction * eddy.influence * 0.85 * delta : 0;
+        const maximumLevel = system.gates[index].open ? 100 : vessel.targetWaterLevel;
+        vessel.waterLevel = Math.max(
+          0,
+          Math.min(maximumLevel, vessel.waterLevel + flowDirection * flowDelta + eddyDelta)
+        );
       }
     }
 
@@ -968,6 +1018,82 @@
     }
   }
 
+  function drawMoonEddy(eddy, path) {
+    const color = moonEddyColors[eddy.index];
+    context.save();
+    context.globalAlpha = 0.3;
+    context.strokeStyle = color;
+    context.lineWidth = 2;
+    context.setLineDash([5, 9]);
+    context.beginPath();
+    context.moveTo(path.start.x, path.start.y);
+    context.lineTo(path.end.x, path.end.y);
+    context.stroke();
+    context.setLineDash([]);
+
+    for (let trail = 3; trail > 0; trail -= 1) {
+      const trailProgress = Math.max(0, Math.min(
+        1,
+        eddy.progress + (eddy.movingTowardVessel ? 1 : -1) * trail * 0.045
+      ));
+      const trailX = path.start.x + (path.end.x - path.start.x) * trailProgress;
+      const trailY = path.start.y + (path.end.y - path.start.y) * trailProgress;
+      context.globalAlpha = 0.16 + (4 - trail) * 0.1;
+      context.fillStyle = color;
+      context.beginPath();
+      context.arc(trailX, trailY, 2 + (4 - trail) * 0.7, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    const radius = 10 + eddy.influence * 4;
+    context.globalAlpha = 0.8;
+    context.shadowColor = color;
+    context.shadowBlur = 15;
+    context.fillStyle = "rgba(10, 55, 66, 0.96)";
+    context.strokeStyle = color;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(eddy.x, eddy.y, radius, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.shadowBlur = 0;
+
+    context.lineWidth = 2;
+    context.lineCap = "round";
+    for (let ring = 0; ring < 2; ring += 1) {
+      const startAngle = gameState.elapsed * (eddy.direction > 0 ? 2 : -2) + ring * Math.PI;
+      context.beginPath();
+      context.arc(eddy.x, eddy.y, radius * (0.38 + ring * 0.28), startAngle, startAngle + Math.PI * 1.35);
+      context.stroke();
+    }
+
+    context.fillStyle = "#f4fbef";
+    context.beginPath();
+    context.arc(eddy.x, eddy.y, 2.7, 0, Math.PI * 2);
+    context.fill();
+
+    const travelAngle = Math.atan2(path.end.y - path.start.y, path.end.x - path.start.x)
+      + (eddy.movingTowardVessel ? Math.PI : 0);
+    context.translate(eddy.x, eddy.y);
+    context.rotate(travelAngle);
+    context.fillStyle = color;
+    context.beginPath();
+    context.moveTo(radius + 8, 0);
+    context.lineTo(radius - 1, -4.5);
+    context.lineTo(radius - 1, 4.5);
+    context.closePath();
+    context.fill();
+    context.restore();
+
+    const labelPositions = [
+      { x: width * 0.33, y: height * 0.77 },
+      { x: width * 0.67, y: height * 0.77 },
+      { x: width * 0.59, y: height * 0.5 }
+    ];
+    const label = `MOON EDDY ${String.fromCharCode(65 + eddy.index)} · ${eddy.direction > 0 ? "PUSH" : "PULL"}`;
+    drawSchematicLabel(label, labelPositions[eddy.index].x, labelPositions[eddy.index].y);
+  }
+
   function drawThreeVesselSchematic(layout) {
     context.save();
     context.fillStyle = "rgba(12, 72, 76, 0.35)";
@@ -1003,6 +1129,9 @@
 
     layout.channelPaths.forEach((path, index) => drawBranchFlowParticles(index, path));
     drawThreeVesselCenterFlow(layout.channelPaths);
+    const moonEddies = getMoonEddyStates(layout);
+    moonEddies.forEach((eddy) => drawMoonEddy(eddy, layout.channelPaths[eddy.index]));
+    drawSchematicLabel(`MOON TIDE · ${levelSettings[2].eddyPeriod}s LOOP`, width * 0.8, height * 0.09);
     drawSchematicLabel("CLEPSYDRA BASIN", width * 0.74, layout.basinY + 3);
     layout.vesselNodes.forEach((node, index) => {
       drawVessel(node.x, node.y, `SIPHON ${String.fromCharCode(65 + index)}`, index);
