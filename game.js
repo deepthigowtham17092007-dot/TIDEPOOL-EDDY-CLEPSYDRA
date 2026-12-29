@@ -112,7 +112,7 @@
     }
 
     flowRange.value = String(system.siphons[system.selectedSiphon].flow);
-    flowLabel.textContent = `FLOW · SIPHON ${name}`;
+    flowLabel.textContent = `DRIP · SIPHON ${name}`;
     flowValue.textContent = `${system.siphons[system.selectedSiphon].flow}%`;
 
     for (let index = 0; index < gateButtons.length; index += 1) {
@@ -127,7 +127,7 @@
     if (system.selectedControl.type === "gate") {
       controlStatus.textContent = `Selected: Gate ${name} · Siphon ${name}`;
     } else if (system.selectedControl.type === "flow") {
-      controlStatus.textContent = `Adjusting flow: Siphon ${name}`;
+      controlStatus.textContent = `Adjusting drip: Siphon ${name}`;
     } else {
       controlStatus.textContent = `Selected: Siphon ${name}`;
     }
@@ -159,7 +159,7 @@
   }
 
   function getEffectiveFlow(index) {
-    return system.gates[index].open && system.vessels[index].waterLevel > 0
+    return system.gates[index].open && system.vessels[index].waterLevel < 100
       ? system.siphons[index].flow
       : 0;
   }
@@ -168,15 +168,15 @@
     for (let index = 0; index < system.vessels.length; index += 1) {
       const vessel = system.vessels[index];
       if (gameState.running) {
-        vessel.waterLevel = Math.max(0, vessel.waterLevel - getEffectiveFlow(index) * 0.006 * delta);
+        vessel.waterLevel = Math.min(100, vessel.waterLevel + getEffectiveFlow(index) * 0.006 * delta);
       }
     }
 
-    let totalFlow = 0;
-    for (let index = 0; index < system.siphons.length; index += 1) {
-      totalFlow += getEffectiveFlow(index);
+    let totalWaterLevel = 0;
+    for (const vessel of system.vessels) {
+      totalWaterLevel += vessel.waterLevel;
     }
-    system.pressure = Math.round(totalFlow / system.siphons.length);
+    system.pressure = Math.round(totalWaterLevel / system.vessels.length);
   }
 
   function showOverlay(kind) {
@@ -366,7 +366,39 @@
     context.stroke();
     context.restore();
 
-    drawSchematicLabel(name, x, y - 69);
+    drawSchematicLabel(name, x, y - 93);
+    drawSiphonDrip(x, y, index);
+  }
+
+  function drawSiphonDrip(x, y, index) {
+    const flow = getEffectiveFlow(index);
+    if (!gameState.running || flow === 0) return;
+
+    const surfaceY = y + 41 - (system.vessels[index].waterLevel / 100) * 76;
+    const dripSpan = Math.max(1, surfaceY - (y - 39));
+    const dripCount = Math.min(3, Math.ceil(flow / 35));
+    context.save();
+    context.strokeStyle = "#e1c995";
+    context.lineWidth = 4;
+    context.lineCap = "round";
+    context.beginPath();
+    context.moveTo(x - 9, y - 56);
+    context.lineTo(x - 9, y - 48);
+    context.quadraticCurveTo(x - 9, y - 43, x - 3, y - 43);
+    context.lineTo(x + 3, y - 43);
+    context.stroke();
+
+    context.fillStyle = "#c8fff0";
+    context.shadowColor = "rgba(151, 248, 229, 0.75)";
+    context.shadowBlur = 7;
+    for (let indexInDrip = 0; indexInDrip < dripCount; indexInDrip += 1) {
+      const progress = (gameState.elapsed * (15 + flow * 0.75) + indexInDrip * dripSpan / dripCount) % dripSpan;
+      const dropY = y - 39 + progress;
+      context.beginPath();
+      context.ellipse(x + 3, dropY, 2, 3.5, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
   }
 
   function drawPressureGauge(x, y, pressure) {
@@ -449,8 +481,7 @@
 
     const particleCount = Math.ceil(flow / 25);
     for (let particle = 0; particle < particleCount; particle += 1) {
-      let progress = (gameState.elapsed * flow * 0.003 + particle / particleCount) % 1;
-      if (index === 1) progress = 1 - progress;
+      const progress = (gameState.elapsed * flow * 0.003 + particle / particleCount) % 1;
       const x = startX + (endX - startX) * progress;
       context.fillStyle = index === system.selectedSiphon ? "#fff0ab" : "#b7f4df";
       context.beginPath();
@@ -538,8 +569,8 @@
     context.stroke();
     context.restore();
 
-    drawFlowParticles(0, leftVesselX + 34, basinLeft, vesselY);
-    drawFlowParticles(1, rightVesselX - 34, basinRight, vesselY);
+    drawFlowParticles(0, basinLeft, leftVesselX + 34, vesselY);
+    drawFlowParticles(1, basinRight, rightVesselX - 34, vesselY);
     drawSchematicLabel("MAIN WATER BASIN", basinX, basinY - basinRadiusY + 21);
     drawVessel(leftVesselX, vesselY, "SIPHON A", 0);
     drawVessel(rightVesselX, vesselY, "SIPHON B", 1);

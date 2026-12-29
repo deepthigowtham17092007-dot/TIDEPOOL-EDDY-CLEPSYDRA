@@ -11,7 +11,7 @@ the arrow keys or **WASD**, collect all 8 pearls, and avoid the jellyfish before
 time runs out. No install or build step is required.
 
 Select a siphon by clicking its vessel or using the **Siphon A/B** buttons.
-Adjust flow with the slider (or `[` / `]` while the canvas is focused), and
+Adjust each siphon's drip rate with the slider (or `[` / `]` while the canvas is focused), and
 toggle gates by clicking them or their buttons (`G` toggles the selected
-siphon's gate). Open gates drain their vessels; water levels, channel flow, and
-the central pressure gauge respond to the system state.
+siphon's gate). Open gates drip water from the basin into their vessels; water
+levels and central pressure rise gradually, while closed gates pause the flow.
