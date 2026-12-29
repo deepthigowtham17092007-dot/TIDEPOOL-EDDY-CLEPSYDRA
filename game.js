@@ -10,8 +10,15 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlayCopy = document.getElementById("overlay-copy");
   const overlayHint = document.getElementById("overlay-hint");
+  const levelTagline = document.getElementById("level-tagline");
+  const gameCard = document.getElementById("game-card");
+  const levelEyebrow = document.getElementById("level-eyebrow");
+  const levelTitle = document.getElementById("level-title");
+  const levelIndicator = document.getElementById("level-indicator");
   const lessonStep = document.getElementById("lesson-step");
   const lessonInstruction = document.getElementById("lesson-instruction");
+  const restartLevelButton = document.getElementById("restart-level-button");
+  const continueLevelButton = document.getElementById("continue-level-button");
   const siphonButtons = [
     document.getElementById("siphon-a-select"),
     document.getElementById("siphon-b-select")
@@ -52,8 +59,32 @@
   const width = canvas.width;
   const height = canvas.height;
   const keys = new Set();
+  const levelSettings = {
+    1: {
+      name: "The Calm Cove",
+      title: "Balance the tide.",
+      eyebrow: "LEVEL 1 · CALM TIDEPOOL",
+      target: 70,
+      tolerance: 2,
+      levels: [56, 52],
+      flows: [30, 25]
+    },
+    2: {
+      name: "The Narrow Channel",
+      title: "Steady the current.",
+      eyebrow: "LEVEL 2 · NARROW CHANNEL",
+      target: 65,
+      tolerance: 1,
+      levels: [55, 52],
+      flows: [30, 25]
+    }
+  };
   const gameState = {
-    player: { x: 100, y: 270, radius: 17, speed: 245, invulnerable: 0 },
+    player: { x: 100, y: 270, radius: 17, speed: 245 },
+    currentLevel: 1,
+    hasStarted: false,
+    level2Unlocked: false,
+    outcome: null,
     running: false,
     lastFrame: 0,
     elapsed: 0,
@@ -82,18 +113,38 @@
     phase: index * 0.7
   }));
 
-  function resetLevelOne() {
+  function updateLevelUi() {
+    const level = gameState.currentLevel;
+    const settings = levelSettings[level];
+    levelTagline.textContent = `LEVEL ${level} · ${settings.name.toUpperCase()}`;
+    levelEyebrow.textContent = settings.eyebrow;
+    levelTitle.textContent = settings.title;
+    levelIndicator.textContent = String(level);
+    restartLevelButton.textContent = `Restart Level ${level}`;
+    restartLevelButton.hidden = !gameState.hasStarted;
+    gameCard.setAttribute("aria-label", `Level ${level}: ${settings.name} tidepool lesson`);
+    canvas.setAttribute("aria-label", `Level ${level} tidepool lesson with two vessels and a center gate`);
+    continueLevelButton.hidden = !gameState.level2Unlocked
+      || level === 2
+      || gameState.outcome === "win";
+    document.title = `Tidepool - Level ${level}: ${settings.name}`;
+  }
+
+  function resetCurrentLevel() {
+    const settings = levelSettings[gameState.currentLevel];
     gameState.elapsed = 0;
     gameState.player.x = 100;
     gameState.player.y = height / 2;
-    gameState.player.invulnerable = 0;
+    gameState.outcome = null;
     gameState.tutorial.flowAdjusted = false;
     gameState.tutorial.step = 1;
     gameState.tutorial.complete = false;
-    system.vessels[0].waterLevel = 56;
-    system.vessels[1].waterLevel = 52;
-    system.siphons[0].flow = 30;
-    system.siphons[1].flow = 25;
+    for (let index = 0; index < system.vessels.length; index += 1) {
+      system.vessels[index].waterLevel = settings.levels[index];
+      system.vessels[index].targetWaterLevel = settings.target;
+      system.vessels[index].targetTolerance = settings.tolerance;
+      system.siphons[index].flow = settings.flows[index];
+    }
     system.gates.forEach((gate) => {
       gate.open = false;
     });
@@ -101,15 +152,18 @@
     system.clepsydraFlow = 0;
     system.selectedSiphon = 0;
     system.selectedControl = { type: "siphon", index: 0 };
+    updateLevelUi();
     updateTutorialProgress();
     updateControlUi();
   }
 
   function updateTutorialProgress() {
+    const level = gameState.currentLevel;
+    const settings = levelSettings[level];
     if (gameState.tutorial.complete) {
       gameState.tutorial.step = 3;
       lessonStep.textContent = "3 / 3";
-      lessonInstruction.textContent = "Level 1 complete: the center gate is open and both vessels are balanced.";
+      setTutorialInstruction(`Level ${level} complete: both vessels are balanced.`);
       return;
     }
 
@@ -119,11 +173,23 @@
         ? 3
         : 2;
     lessonStep.textContent = `${gameState.tutorial.step} / 3`;
-    lessonInstruction.textContent = gameState.tutorial.step === 1
-      ? "Step 1: change either siphon's drip rate with the slider or [ and ]."
+    const compact = window.innerHeight <= 480;
+    const instruction = gameState.tutorial.step === 1
+      ? compact
+        ? "Step 1: change a siphon drip rate."
+        : `Step 1: change a siphon drip with the slider or [ and ]. Target: ${settings.target}% ±${settings.tolerance}%.`
       : gameState.tutorial.step === 2
-        ? "Step 2: adjust both drips until each vessel reaches its 68-72% target band."
-        : "Step 3: both match. Keep pressure below 80 kPa, then open the center gate.";
+        ? compact
+          ? `Step 2: match vessels to ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
+          : `Step 2: adjust both drips until each vessel reaches ${settings.target - settings.tolerance}-${settings.target + settings.tolerance}%.`
+        : compact
+          ? "Step 3: keep pressure <80 kPa; open Center."
+          : "Step 3: both match. Keep pressure below 80 kPa, then open the center gate.";
+    setTutorialInstruction(instruction);
+  }
+
+  function setTutorialInstruction(instruction) {
+    if (lessonInstruction.textContent !== instruction) lessonInstruction.textContent = instruction;
   }
 
   function updateLevelReadouts() {
@@ -365,41 +431,65 @@
   function showOverlay(kind) {
     const won = kind === "win";
     const pressureFailure = kind === "pressure";
+    const level = gameState.currentLevel;
+    const levelName = `Level ${level}`;
     overlayIcon.textContent = won ? "✧" : "↻";
     overlayEyebrow.textContent = won
-      ? "LEVEL 1 COMPLETE"
+      ? `${levelName.toUpperCase()} COMPLETE`
       : pressureFailure
         ? "PRESSURE REDLINE"
         : "THE TIDE HAS TURNED";
     overlayTitle.textContent = won
-      ? "The tide is balanced."
+      ? level === 1 ? "The tide is balanced." : "The channel is steady."
       : pressureFailure
         ? "Pressure critical."
-        : "Try Level 1 again?";
+        : `Try ${levelName} again?`;
     overlayCopy.textContent = won
-      ? "You matched both vessel targets and opened the clepsydra gate while pressure stayed below the 80 kPa redline."
+      ? level === 1
+        ? "You matched both vessel targets and opened the clepsydra gate while pressure stayed below the 80 kPa redline. Level 2 is now unlocked."
+        : "You held the narrower vessel targets and opened the clepsydra gate below the pressure redline."
       : pressureFailure
         ? `Pressure reached ${system.pressureZones.criticalMin} kPa, the critical redline. Lower both drip rates and balance the vessels before reopening the gate.`
         : "Adjust the siphon flow gently, match both target bands, then open the center gate.";
-    startButton.innerHTML = `${won || pressureFailure ? "Restart Level 1" : "Begin Level 1"} <span aria-hidden="true">→</span>`;
-    overlayHint.textContent = won || pressureFailure
-      ? "Choose Restart Level 1 or press R to try again."
-      : "Choose the siphons, adjust their drips, match both targets, then open Center.";
+    startButton.textContent = won && level === 1
+      ? "Continue to Level 2"
+      : won || pressureFailure
+        ? `Restart ${levelName}`
+        : "Start Level 1";
+    overlayHint.textContent = won && level === 1
+      ? "Level 2 is unlocked. Continue now, or restart Level 1 using the control below or R."
+      : won || pressureFailure
+        ? `Use Restart Level ${level} below or press R to play again.`
+        : "Adjust the siphons, match both targets, then open Center. Press R to restart.";
     overlay.hidden = false;
   }
 
-  function startGame() {
-    resetLevelOne();
+  function startLevel(level) {
+    if (level === 2 && !gameState.level2Unlocked) return;
+    gameState.currentLevel = level;
+    gameState.hasStarted = true;
+    resetCurrentLevel();
     overlay.hidden = true;
     gameState.running = true;
     gameState.lastFrame = performance.now();
     canvas.focus();
   }
 
+  function handleOverlayAction() {
+    if (gameState.outcome === "win" && gameState.currentLevel === 1 && gameState.level2Unlocked) {
+      startLevel(2);
+      return;
+    }
+    startLevel(gameState.currentLevel);
+  }
+
   function endGame(reason) {
     gameState.running = false;
+    gameState.outcome = reason;
     gameState.tutorial.complete = reason === "win";
+    if (reason === "win" && gameState.currentLevel === 1) gameState.level2Unlocked = true;
     updateTutorialProgress();
+    updateLevelUi();
     showOverlay(reason);
     startButton.focus();
   }
@@ -963,7 +1053,6 @@
 
   function drawPlayer() {
     context.save();
-    if (gameState.player.invulnerable > 0 && Math.floor(gameState.elapsed * 12) % 2 === 0) context.globalAlpha = 0.45;
 
     const tailWag = Math.sin(gameState.elapsed * 12) * 3;
     context.fillStyle = "#f3a45e";
@@ -1078,7 +1167,7 @@
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (key === "r" && !event.repeat) {
       event.preventDefault();
-      startGame();
+      startLevel(gameState.currentLevel);
       return;
     }
     if (event.target instanceof HTMLInputElement && event.target.type === "range") return;
@@ -1117,7 +1206,10 @@
   });
 
   window.addEventListener("blur", () => keys.clear());
-  startButton.addEventListener("click", startGame);
+  startButton.addEventListener("click", handleOverlayAction);
+  restartLevelButton.addEventListener("click", () => startLevel(gameState.currentLevel));
+  continueLevelButton.addEventListener("click", () => startLevel(2));
+  updateLevelUi();
   updateControlUi();
 
   updateTutorialProgress();

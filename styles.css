@@ -454,6 +454,17 @@ canvas:focus-visible {
   white-space: nowrap;
 }
 
+#continue-level-button {
+  border-color: rgba(117, 217, 188, 0.38);
+  color: #91e4bf;
+}
+
+#continue-level-button:hover,
+#continue-level-button:focus-visible {
+  border-color: #9cdbc0;
+  background: rgba(67, 144, 120, 0.28);
+}
+
 @container (max-width: 760px) {
   .system-hud {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -770,19 +781,23 @@ kbd {
     padding-bottom: 6px;
   }
 
+  .lesson-instruction {
+    font-size: 8px;
+  }
+
   .system-hud {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-areas:
       "current vessel-a vessel-b pressure"
       "gates gates gates gates";
     gap: 4px;
-    padding: 3px 8px;
+    padding: 2px 6px;
   }
 
   .hud-item {
-    min-height: 27px;
-    padding: 2px 5px;
-    gap: 1px;
+    min-height: 24px;
+    padding: 1px 4px;
+    gap: 0;
   }
 
   .hud-label {

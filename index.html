@@ -15,18 +15,18 @@
           <span class="brand-mark" aria-hidden="true">✦</span>
           <span>TIDEPOOL</span>
         </a>
-        <p class="tagline">LEVEL 1 <span aria-hidden="true">·</span> THE CALM COVE</p>
+        <p class="tagline" id="level-tagline">LEVEL 1 <span aria-hidden="true">·</span> THE CALM COVE</p>
       </header>
 
-      <section class="game-card" aria-label="Level 1 calm tidepool lesson">
+      <section class="game-card" id="game-card" aria-label="Level 1 calm tidepool lesson">
         <div class="game-heading">
           <div>
-            <p class="eyebrow">LEVEL 1 · CALM TIDEPOOL</p>
-            <h1>Balance the tide.</h1>
+            <p class="eyebrow" id="level-eyebrow">LEVEL 1 · CALM TIDEPOOL</p>
+            <h1 id="level-title">Balance the tide.</h1>
             <p class="lesson-instruction" id="lesson-instruction">Change a siphon drip, match both vessel targets, then open the center gate.</p>
           </div>
           <div class="game-stats" aria-live="polite">
-            <span class="stat"><span>LEVEL</span> <span>1</span></span>
+            <span class="stat"><span>LEVEL</span> <span id="level-indicator">1</span></span>
             <span class="stat"><span>STEP</span> <span id="lesson-step">1 / 3</span></span>
           </div>
         </div>
@@ -98,6 +98,8 @@
           </div>
           <div class="control-readout">
             <span id="control-status" aria-live="polite">Selected: Siphon A</span>
+            <button id="restart-level-button" type="button" aria-keyshortcuts="R">Restart Level 1</button>
+            <button id="continue-level-button" type="button" hidden>Continue to Level 2</button>
             <span id="pressure-feedback" role="status" aria-live="polite">SAFE · Maximum safe pressure 59 kPa. Redline 80 kPa.</span>
             <span id="control-help">Canvas: 1/2 select · [ ] drip · C center gate</span>
           </div>
