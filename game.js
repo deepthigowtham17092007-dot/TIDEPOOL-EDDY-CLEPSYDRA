@@ -19,6 +19,7 @@
   const lessonInstruction = document.getElementById("lesson-instruction");
   const restartLevelButton = document.getElementById("restart-level-button");
   const continueLevelButton = document.getElementById("continue-level-button");
+  const soundToggle = document.getElementById("sound-toggle");
   const siphonButtons = [
     document.getElementById("siphon-a-select"),
     document.getElementById("siphon-b-select"),
@@ -69,6 +70,9 @@
   const width = canvas.width;
   const height = canvas.height;
   const keys = new Set();
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  let audioContext = null;
+  let soundEnabled = Boolean(AudioContextConstructor);
   const moonEddyColors = ["#ffb6d2", "#ffe07c", "#a9d8ff"];
   const eddyTuningThreshold = 0.12;
   const levelSettings = {
@@ -117,6 +121,8 @@
       centerGate: { open: false },
       clepsydraFlow: 0,
       pressure: 50,
+      pressureDisplay: 50,
+      gateVisualOpen: [0, 0, 0],
       pressureZones: { safeMax: 59, warningMax: 79, criticalMin: 80 },
       selectedSiphon: 0,
       selectedControl: { type: "siphon", index: 0 }
@@ -172,6 +178,8 @@
     system.centerGate.open = false;
     system.clepsydraFlow = 0;
     system.pressure = 50;
+    system.pressureDisplay = 50;
+    system.gateVisualOpen = Array.from({ length: system.gates.length + 1 }, () => 0);
     system.selectedSiphon = 0;
     system.selectedControl = { type: "siphon", index: 0 };
     updateLevelUi();
@@ -266,6 +274,7 @@
       siphonButtons[index].hidden = !active;
       if (!active) continue;
       siphonButtons[index].setAttribute("aria-pressed", String(index === system.selectedSiphon));
+      siphonButtons[index].dataset.targetState = isWithinTargetRange(index) ? "matched" : "seeking";
     }
 
     flowRange.value = String(system.siphons[system.selectedSiphon].flow);
@@ -390,6 +399,7 @@
       if (!active) continue;
       const vessel = system.vessels[index];
       setHudText(hudVesselLevels[index], `${Math.floor(vessel.waterLevel)}% / ${vessel.targetWaterLevel}%`);
+      hudVesselLevels[index].dataset.targetState = isWithinTargetRange(index) ? "matched" : "seeking";
       setHudText(hudVesselFlows[index], `DRIP ${system.siphons[index].flow}%`);
       const gateState = getGateStatus(index);
       if (hudGateStates[index].dataset.gateState !== gateState) hudGateStates[index].dataset.gateState = gateState;
@@ -459,7 +469,95 @@
     if (pressureFeedback.dataset.pressureState !== pressureState) {
       pressureFeedback.dataset.pressureState = pressureState;
       pressureFeedback.textContent = message;
+      if (pressureState === "warning") playSound("warning");
     }
+  }
+
+  function updateSoundButton() {
+    if (!AudioContextConstructor) {
+      soundEnabled = false;
+      soundToggle.disabled = true;
+      soundToggle.textContent = "Sound unavailable";
+      soundToggle.setAttribute("aria-pressed", "false");
+      soundToggle.setAttribute("aria-label", "Sound effects unavailable");
+      soundToggle.title = "Visual game feedback remains available.";
+      return;
+    }
+
+    soundToggle.disabled = false;
+    soundToggle.textContent = `Sound: ${soundEnabled ? "On" : "Off"}`;
+    soundToggle.setAttribute("aria-pressed", String(soundEnabled));
+    soundToggle.setAttribute("aria-label", `${soundEnabled ? "Disable" : "Enable"} sound effects`);
+    soundToggle.title = "Sound is optional; all game feedback remains visible.";
+  }
+
+  function setSoundUnavailable() {
+    soundEnabled = false;
+    soundToggle.disabled = true;
+    soundToggle.textContent = "Sound unavailable";
+    soundToggle.setAttribute("aria-pressed", "false");
+    soundToggle.setAttribute("aria-label", "Sound effects unavailable");
+    soundToggle.title = "The browser could not start audio. Visual game feedback remains available.";
+  }
+
+  function playSound(kind) {
+    if (!soundEnabled || !audioContext || audioContext.state !== "running") return;
+
+    const notes = {
+      start: [392, 523],
+      enable: [523],
+      gateOpen: [349, 494],
+      gateClose: [294],
+      warning: [440, 370],
+      critical: [220, 165, 220],
+      win: [523, 659, 784]
+    }[kind];
+    if (!notes) return;
+
+    notes.forEach((frequency, index) => {
+      const start = audioContext.currentTime + index * 0.09;
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = "triangle";
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.035, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.13);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(start);
+      oscillator.stop(start + 0.14);
+    });
+  }
+
+  function prepareAudio(cue) {
+    if (!soundEnabled || !AudioContextConstructor) return;
+    if (!audioContext) {
+      try {
+        audioContext = new AudioContextConstructor();
+      } catch {
+        setSoundUnavailable();
+        return;
+      }
+    }
+
+    if (audioContext.state === "running") {
+      playSound(cue);
+      return;
+    }
+    audioContext.resume()
+      .then(() => playSound(cue))
+      .catch(() => setSoundUnavailable());
+  }
+
+  function toggleSound() {
+    if (!AudioContextConstructor) {
+      setSoundUnavailable();
+      return;
+    }
+    soundEnabled = !soundEnabled;
+    updateSoundButton();
+    if (soundEnabled) prepareAudio("enable");
   }
 
   function selectControl(type, index) {
@@ -509,6 +607,7 @@
       return;
     }
     gate.open = !gate.open;
+    playSound(gate.open ? "gateOpen" : "gateClose");
     if (gameState.currentLevel === 2) {
       if (gate.open) {
         system.gateOpenDuration = 0;
@@ -554,6 +653,7 @@
     }
 
     system.centerGate.open = !system.centerGate.open;
+    playSound(system.centerGate.open ? "gateOpen" : "gateClose");
     system.selectedControl = { type: "centerGate", index: 0 };
     updateControlUi();
   }
@@ -675,6 +775,18 @@
     }
   }
 
+  function updateVisualAnimations(delta) {
+    const blend = 1 - Math.exp(-delta * 9);
+    system.pressureDisplay += (system.pressure - system.pressureDisplay) * blend;
+    const gateTargets = system.gates.map((gate) => Number(gate.open));
+    gateTargets.push(Number(system.centerGate.open));
+    const gateBlend = 1 - Math.exp(-delta * 13);
+    system.gateVisualOpen = gateTargets.map((target, index) => {
+      const current = system.gateVisualOpen[index] === undefined ? target : system.gateVisualOpen[index];
+      return current + (target - current) * gateBlend;
+    });
+  }
+
   function showOverlay(kind) {
     const won = kind === "win";
     const pressureFailure = kind === "pressure";
@@ -715,6 +827,7 @@
 
   function startLevel(level) {
     if (level === 2 && !gameState.level2Unlocked) return;
+    prepareAudio("start");
     gameState.currentLevel = level;
     gameState.hasStarted = true;
     resetCurrentLevel();
@@ -735,6 +848,7 @@
   function endGame(reason) {
     gameState.running = false;
     gameState.outcome = reason;
+    playSound(reason === "win" ? "win" : "critical");
     gameState.tutorial.complete = reason === "win";
     if (reason === "win" && gameState.currentLevel === 1) gameState.level2Unlocked = true;
     updateTutorialProgress();
@@ -805,10 +919,11 @@
     const isSelected = system.selectedSiphon === index;
     const waterLevel = system.vessels[index].waterLevel;
     const targetLevel = system.vessels[index].targetWaterLevel;
+    const targetReached = isWithinTargetRange(index);
     context.save();
     context.lineJoin = "round";
     context.fillStyle = isSelected ? "rgba(25, 95, 92, 0.98)" : "rgba(17, 69, 73, 0.92)";
-    context.strokeStyle = isSelected ? "#fff0ab" : "rgba(225, 233, 196, 0.92)";
+    context.strokeStyle = isSelected ? "#fff0ab" : targetReached ? "#8be0bf" : "rgba(225, 233, 196, 0.92)";
     context.lineWidth = isSelected ? 4 : 3;
     if (isSelected) {
       context.shadowColor = "rgba(255, 227, 155, 0.8)";
@@ -838,6 +953,7 @@
     context.clip();
 
     const surfaceY = y + 41 - (waterLevel / 100) * 76;
+    const wavePhase = gameState.elapsed * 2.2 + index * 1.65;
     const targetTolerance = system.vessels[index].targetTolerance;
     const targetHighY = y + 41 - ((targetLevel + targetTolerance) / 100) * 76;
     const targetLowY = y + 41 - ((targetLevel - targetTolerance) / 100) * 76;
@@ -845,12 +961,33 @@
     waterFill.addColorStop(0, "#88d9c0");
     waterFill.addColorStop(1, "#347f80");
     context.fillStyle = waterFill;
-    context.fillRect(x - 40, surfaceY, 80, y + 50 - surfaceY);
+    context.beginPath();
+    context.moveTo(x - 40, y + 50);
+    context.lineTo(x - 40, surfaceY + Math.sin(wavePhase) * 1.5);
+    for (let step = 1; step <= 12; step += 1) {
+      const waveX = x - 40 + step * (80 / 12);
+      const waveY = surfaceY + Math.sin(wavePhase + step * 0.55) * 1.5;
+      context.lineTo(waveX, waveY);
+    }
+    context.lineTo(x + 40, y + 50);
+    context.closePath();
+    context.fill();
     context.strokeStyle = "rgba(220, 255, 222, 0.86)";
     context.lineWidth = 2;
     context.beginPath();
-    context.moveTo(x - 27, surfaceY);
-    context.quadraticCurveTo(x, surfaceY - 5, x + 27, surfaceY);
+    for (let step = 0; step <= 8; step += 1) {
+      const waveX = x - 27 + step * (54 / 8);
+      const waveY = surfaceY + Math.sin(wavePhase + step * 0.68) * 1.5;
+      if (step === 0) context.moveTo(waveX, waveY);
+      else context.lineTo(waveX, waveY);
+    }
+    context.stroke();
+    const ripplePosition = (gameState.elapsed * 0.17 + index * 0.31) % 1;
+    const rippleX = x - 18 + ripplePosition * 36;
+    context.strokeStyle = "rgba(220, 255, 222, 0.45)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.ellipse(rippleX, surfaceY + 8, 4 + ripplePosition * 5, 1.4, 0, 0, Math.PI * 2);
     context.stroke();
     context.fillStyle = "rgba(255, 228, 160, 0.16)";
     context.fillRect(x - 25, targetHighY, 50, targetLowY - targetHighY);
@@ -991,7 +1128,7 @@
       context.stroke();
     }
 
-    const needleAngle = startAngle + sweep * (pressure / 100);
+    const needleAngle = startAngle + sweep * (system.pressureDisplay / 100);
     context.strokeStyle = pressureBand === "CRITICAL" ? "#d92f2a" : "#cb6e50";
     context.lineWidth = pressureBand === "CRITICAL" ? 4 : 3;
     context.lineCap = "round";
@@ -1117,6 +1254,8 @@
       : system.selectedControl.type === "gate" && system.selectedControl.index === index;
     const state = isCenterGate ? (isCenterGateReady() ? "ready" : "locked") : getGateStatus(index);
     const targetReached = state === "ready" || state === "next" || state === "open" || state === "done";
+    const visualIndex = isCenterGate ? system.gates.length : index;
+    const openAmount = system.gateVisualOpen[visualIndex];
     context.save();
     context.fillStyle = gate.open ? "#245d5c" : targetReached ? "#557d61" : "#8a594e";
     context.strokeStyle = isSelected ? "#fff0ab" : "#e4d3a6";
@@ -1130,13 +1269,10 @@
     context.lineWidth = 4;
     context.lineCap = "round";
     context.beginPath();
-    if (gate.open) {
-      context.moveTo(x - 5, y + 8);
-      context.lineTo(x + 5, y - 8);
-    } else {
-      context.moveTo(x, y - 8);
-      context.lineTo(x, y + 8);
-    }
+    context.translate(x, y);
+    context.rotate(-Math.PI / 3 * openAmount);
+    context.moveTo(0, -8);
+    context.lineTo(0, 8);
     context.stroke();
     context.restore();
 
@@ -1612,6 +1748,7 @@
     gameState.lastFrame = timestamp;
     if (gameState.running) update(delta);
     updateSystemState(gameState.running ? delta : 0);
+    updateVisualAnimations(delta);
     draw();
     requestAnimationFrame(frame);
   }
@@ -1635,6 +1772,7 @@
 
   flowRange.addEventListener("focus", () => selectControl("flow", system.selectedSiphon));
   flowRange.addEventListener("input", () => setFlow(flowRange.value));
+  soundToggle.addEventListener("click", toggleSound);
 
   canvas.addEventListener("pointermove", (event) => {
     const control = getCanvasControl(getCanvasPoint(event));
@@ -1705,6 +1843,7 @@
   startButton.addEventListener("click", handleOverlayAction);
   restartLevelButton.addEventListener("click", () => startLevel(gameState.currentLevel));
   continueLevelButton.addEventListener("click", () => startLevel(2));
+  updateSoundButton();
   updateLevelUi();
   updateControlUi();
 

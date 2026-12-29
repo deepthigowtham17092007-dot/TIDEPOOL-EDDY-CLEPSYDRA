@@ -7,6 +7,14 @@
   text-rendering: optimizeLegibility;
 }
 
+@keyframes pressure-warning {
+  50% { box-shadow: 0 0 10px rgba(240, 196, 94, 0.18); }
+}
+
+@keyframes pressure-critical {
+  50% { box-shadow: 0 0 13px rgba(255, 85, 77, 0.3); }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -81,6 +89,41 @@ kbd {
   font-family: "DM Mono", monospace;
   font-size: 10px;
   letter-spacing: 0.1em;
+}
+
+.sound-toggle {
+  min-height: 27px;
+  padding: 5px 8px;
+  border: 1px solid rgba(151, 201, 193, 0.2);
+  border-radius: 6px;
+  background: rgba(3, 21, 29, 0.5);
+  color: #b6ceca;
+  cursor: pointer;
+  font-family: "DM Mono", monospace;
+  font-size: 9px;
+  white-space: nowrap;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.sound-toggle[aria-pressed="true"] {
+  border-color: rgba(117, 217, 188, 0.42);
+  color: #91e4bf;
+}
+
+.sound-toggle:hover,
+.sound-toggle:focus-visible {
+  border-color: #9cdbc0;
+  color: #edfaee;
+}
+
+.sound-toggle:focus-visible {
+  outline: 2px solid #f0dfab;
+  outline-offset: 2px;
+}
+
+.sound-toggle:disabled {
+  color: #829592;
+  cursor: not-allowed;
 }
 
 .game-card {
@@ -186,6 +229,7 @@ h1 {
 
 .hud-pressure {
   grid-area: pressure;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
 .hud-item {
@@ -259,12 +303,24 @@ h1 {
 
 .hud-gate-list [data-gate-state="open"] {
   border-color: rgba(117, 217, 188, 0.38);
+  background: rgba(67, 144, 120, 0.16);
   color: #91e4bf;
 }
 
-.hud-gate-list [data-gate-state="ready"] {
+.hud-gate-list [data-gate-state="ready"],
+.hud-gate-list [data-gate-state="next"] {
   border-color: rgba(240, 196, 94, 0.4);
   color: #f0d484;
+}
+
+.hud-gate-list [data-gate-state="done"] {
+  border-color: rgba(117, 217, 188, 0.32);
+  color: #91e4bf;
+}
+
+.hud-gate-list [data-gate-state="wait"],
+.hud-gate-list [data-gate-state="fill"] {
+  color: #b68170;
 }
 
 .hud-gate-list [data-gate-state="unavailable"],
@@ -281,9 +337,14 @@ h1 {
   color: #ffda7e;
 }
 
+.hud-pressure[data-pressure-state="warning"] {
+  animation: pressure-warning 1.4s ease-in-out infinite;
+}
+
 .hud-pressure[data-pressure-state="critical"] {
   border-color: #ff554d;
   background: rgba(104, 35, 38, 0.72);
+  animation: pressure-critical 650ms ease-in-out infinite;
 }
 
 .hud-pressure[data-pressure-state="critical"] .hud-value,
@@ -387,6 +448,7 @@ canvas:focus-visible {
   font-family: "DM Mono", monospace;
   font-size: 9px;
   white-space: nowrap;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
 .flow-controls button:hover,
@@ -422,6 +484,11 @@ canvas:focus-visible {
   border-color: #8be0bf;
   background: rgba(67, 144, 120, 0.28);
   color: #e6f4df;
+  box-shadow: inset 0 0 0 1px rgba(139, 224, 191, 0.22);
+}
+
+.siphon-picker button[data-target-state="matched"] {
+  border-bottom-color: #72d69a;
 }
 
 .gate-toggles button[data-selected="true"] {
@@ -435,7 +502,15 @@ canvas:focus-visible {
 
 .gate-toggles button[data-gate-state="next"] {
   border-color: rgba(240, 196, 94, 0.48);
+  background: rgba(119, 88, 23, 0.18);
   color: #ffe07c;
+}
+
+.gate-toggles button[data-gate-state="open"] {
+  border-color: rgba(117, 217, 188, 0.55);
+  background: rgba(67, 144, 120, 0.28);
+  color: #a7f0cc;
+  box-shadow: 0 0 10px rgba(117, 217, 188, 0.18);
 }
 
 .gate-toggles button[data-gate-state="done"] {
@@ -530,6 +605,7 @@ canvas:focus-visible {
   font-size: 9px;
   font-weight: 600;
   line-height: 1.35;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
 }
 
 #pressure-feedback[data-pressure-state="warning"] {
@@ -766,6 +842,12 @@ kbd {
     max-width: 160px;
     font-size: 9px;
     text-align: right;
+  }
+
+  .sound-toggle {
+    min-height: 25px;
+    padding: 4px 6px;
+    font-size: 8px;
   }
 
   .game-heading {
@@ -1080,5 +1162,7 @@ kbd {
   *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

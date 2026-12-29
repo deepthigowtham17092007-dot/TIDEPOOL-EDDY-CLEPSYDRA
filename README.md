@@ -23,6 +23,9 @@ browser; no install or build step is required.
   and open gates. Gate pulses raise pressure; closing a gate lets it settle.
   Reduce drip rates before opening a gate if pressure is high, and keep it
   below the 80 kPa redline through the sequence.
+- Water surfaces ripple as levels change, gates ease between positions, and
+  the pressure needle eases toward its reading. Warning and critical pressure
+  states also pulse visibly.
 - Select vessels with the on-screen controls or canvas keys `1`, `2`, and `3`
   (Level 1 uses only `1` and `2`). Adjust the selected siphon with `[` and `]`,
   use `G` for that vessel's gate and `C` for the center gate, then match every
@@ -30,6 +33,9 @@ browser; no install or build step is required.
   mouse.
 - **Restart Level** stays available during both levels; press `R` for the same
   instant restart. The Continue option appears only after Level 1 is won.
+- Use the **Sound** toggle for optional synthesized gate, warning, and result
+  cues when the browser supports Web Audio. Pressure, gate, and level feedback
+  remains visible in the HUD and control status without sound.
 
 Neither level has a countdown timer, pearl hunt, or collision hazard. The
 pressure gauge still shows safe, warning, and critical zones. Opening the
