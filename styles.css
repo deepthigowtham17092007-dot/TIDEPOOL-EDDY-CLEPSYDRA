@@ -13,10 +13,12 @@
 
 body {
   min-width: 320px;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   margin: 0;
+  overflow: hidden;
   background:
-    radial-gradient(ellipse at 50% 20%, rgba(12, 73, 82, 0.3), transparent 55%),
+    radial-gradient(ellipse at 50% 0%, rgba(54, 121, 112, 0.24), transparent 58%),
     #071d28;
 }
 
@@ -26,9 +28,13 @@ kbd {
 }
 
 .game-shell {
-  width: min(1056px, calc(100% - 40px));
+  display: flex;
+  width: min(1320px, calc(177.78dvh - 249px), calc(100% - 48px));
+  height: 100%;
   margin: 0 auto;
-  padding: 28px 0 24px;
+  padding: 14px 0;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .topbar,
@@ -42,7 +48,8 @@ kbd {
 }
 
 .topbar {
-  margin-bottom: 28px;
+  min-height: 35px;
+  flex: 0 0 auto;
 }
 
 .brand {
@@ -60,27 +67,33 @@ kbd {
   font-size: 22px;
 }
 
-.tagline,
-.page-note {
+.tagline {
   color: #78959b;
   font-size: 13px;
 }
 
 .tagline {
   margin: 0;
+  font-family: "DM Mono", monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
 }
 
 .game-card {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid rgba(146, 205, 198, 0.14);
-  border-radius: 18px;
-  background: #0c2b37;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(175, 216, 192, 0.22);
+  border-radius: 14px;
+  background: #153c42;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
 }
 
 .game-heading {
-  min-height: 104px;
-  padding: 20px 28px;
+  min-height: 72px;
+  padding: 11px 20px;
 }
 
 .eyebrow {
@@ -129,15 +142,16 @@ h1 {
 
 .canvas-wrap {
   position: relative;
+  min-height: 0;
   overflow: hidden;
-  background: #073345;
+  background: #147c86;
 }
 
 canvas {
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
+  height: 100%;
+  object-fit: contain;
 }
 
 .game-overlay {
@@ -236,101 +250,107 @@ kbd {
   font-size: 9px;
 }
 
-.game-footer {
-  min-height: 48px;
-  padding: 0 24px;
-  color: #8eaaa9;
-  font-size: 11px;
-}
-
-.footer-dot {
-  margin: 0 5px;
-  color: #63cdb1;
-}
-
-.footer-note {
-  color: #69898d;
-}
-
-.page-note {
-  margin: 18px 0 0;
-  text-align: center;
-}
-
 @media (max-width: 640px) {
   .game-shell {
-    width: min(100% - 24px, 500px);
-    padding-top: 18px;
+    width: calc(100% - 20px);
+    padding: 9px 0;
+    gap: 7px;
   }
 
   .topbar {
-    margin-bottom: 18px;
+    min-height: 28px;
   }
 
   .tagline {
-    max-width: 150px;
-    font-size: 11px;
+    max-width: 160px;
+    font-size: 9px;
     text-align: right;
   }
 
   .game-heading {
-    min-height: auto;
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 14px;
-    padding: 19px;
+    min-height: 66px;
+    gap: 8px;
+    padding: 9px 11px;
   }
 
   .game-stats {
-    width: 100%;
     justify-content: flex-start;
+    gap: 5px;
   }
 
   .stat {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .overlay-card {
-    padding: 18px 20px;
-  }
-
-  .overlay-icon {
-    width: 34px;
-    height: 34px;
-    margin-bottom: 10px;
-    font-size: 18px;
-  }
-
-  .overlay-card .eyebrow {
-    margin-bottom: 5px;
-  }
-
-  .overlay-card h2 {
-    font-size: 19px;
-  }
-
-  .overlay-copy {
-    margin-bottom: 12px;
-    font-size: 12px;
-  }
-
-  .key-hint {
-    margin-top: 10px;
-  }
-
-  .game-footer {
-    align-items: flex-start;
-    flex-direction: column;
-    justify-content: center;
-    gap: 4px;
-    min-height: 54px;
-    padding: 9px 15px;
+    min-width: 52px;
+    padding: 7px 6px;
     font-size: 10px;
   }
 
-  .footer-note {
+  h1 {
+    font-size: clamp(15px, 4vw, 20px);
+  }
+
+  .eyebrow {
+    margin-bottom: 4px;
+    font-size: 8px;
+  }
+
+  .overlay-card {
+    width: min(340px, 100%);
+    padding: 14px 18px;
+  }
+
+  .overlay-icon {
+    width: 32px;
+    height: 32px;
+    margin-bottom: 8px;
+    font-size: 17px;
+  }
+
+  .overlay-card h2 {
+    font-size: 18px;
+  }
+
+  .overlay-copy {
+    margin-bottom: 10px;
+    font-size: 11px;
+  }
+
+  .key-hint {
+    margin-top: 8px;
+  }
+
+  #start-button {
+    padding: 10px 12px;
+  }
+}
+
+@media (max-height: 480px) {
+  .game-shell {
+    padding-top: 6px;
+    padding-bottom: 6px;
+    gap: 5px;
+  }
+
+  .topbar {
+    min-height: 24px;
+  }
+
+  .game-heading {
+    min-height: 56px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .overlay-card {
+    padding: 9px 16px;
+  }
+
+  .overlay-icon,
+  .overlay-card .eyebrow {
     display: none;
+  }
+
+  .overlay-copy {
+    margin-bottom: 8px;
   }
 }
 
