@@ -177,6 +177,158 @@
     context.restore();
   }
 
+  function drawSchematicLabel(text, x, y) {
+    context.save();
+    context.font = "500 10px 'DM Mono', monospace";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    const paddingX = 9;
+    const labelWidth = context.measureText(text).width + paddingX * 2;
+    context.fillStyle = "rgba(8, 47, 54, 0.88)";
+    context.beginPath();
+    context.roundRect(x - labelWidth / 2, y - 10, labelWidth, 20, 6);
+    context.fill();
+    context.fillStyle = "#e4f2d5";
+    context.fillText(text, x, y + 0.5);
+    context.restore();
+  }
+
+  function drawVessel(x, y, name) {
+    context.save();
+    context.lineJoin = "round";
+    context.fillStyle = "rgba(17, 69, 73, 0.92)";
+    context.strokeStyle = "rgba(225, 233, 196, 0.92)";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(x - 20, y - 42);
+    context.lineTo(x + 20, y - 42);
+    context.lineTo(x + 17, y - 25);
+    context.quadraticCurveTo(x + 38, y + 6, x + 31, y + 32);
+    context.quadraticCurveTo(x + 28, y + 48, x, y + 49);
+    context.quadraticCurveTo(x - 28, y + 48, x - 31, y + 32);
+    context.quadraticCurveTo(x - 38, y + 6, x - 17, y - 25);
+    context.closePath();
+    context.fill();
+    context.stroke();
+
+    context.strokeStyle = "rgba(210, 243, 206, 0.8)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(x - 25, y + 12);
+    context.quadraticCurveTo(x, y + 6, x + 25, y + 12);
+    context.stroke();
+
+    context.strokeStyle = "#e1c995";
+    context.lineWidth = 5;
+    context.beginPath();
+    context.moveTo(x - 23, y - 45);
+    context.lineTo(x + 23, y - 45);
+    context.stroke();
+    context.restore();
+
+    drawSchematicLabel(name, x, y - 69);
+  }
+
+  function drawPressureGauge(x, y) {
+    context.save();
+    context.fillStyle = "rgba(8, 43, 52, 0.96)";
+    context.strokeStyle = "#e8d5a5";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.arc(x, y, 42, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    context.fillStyle = "#e4edcf";
+    context.beginPath();
+    context.arc(x, y, 31, 0, Math.PI * 2);
+    context.fill();
+
+    context.strokeStyle = "#376d6c";
+    context.lineWidth = 2;
+    for (let index = 0; index <= 8; index += 1) {
+      const angle = Math.PI * (0.78 + index * 0.18);
+      const innerRadius = index % 2 === 0 ? 23 : 26;
+      context.beginPath();
+      context.moveTo(x + Math.cos(angle) * innerRadius, y + Math.sin(angle) * innerRadius);
+      context.lineTo(x + Math.cos(angle) * 29, y + Math.sin(angle) * 29);
+      context.stroke();
+    }
+
+    const needleAngle = Math.PI * 1.17;
+    context.strokeStyle = "#cb6e50";
+    context.lineWidth = 3;
+    context.lineCap = "round";
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + Math.cos(needleAngle) * 22, y + Math.sin(needleAngle) * 22);
+    context.stroke();
+    context.fillStyle = "#cb6e50";
+    context.beginPath();
+    context.arc(x, y, 4, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+
+    drawSchematicLabel("PRESSURE", x, y - 58);
+    context.save();
+    context.font = "500 9px 'DM Mono', monospace";
+    context.textAlign = "center";
+    context.fillStyle = "#e4edcf";
+    context.fillText("kPa", x, y + 57);
+    context.restore();
+  }
+
+  function drawSystemSchematic() {
+    const basinX = width * 0.5;
+    const basinY = height * 0.65;
+    const basinRadiusX = width * 0.205;
+    const basinRadiusY = height * 0.22;
+    const vesselY = height * 0.66;
+    const leftVesselX = width * 0.17;
+    const rightVesselX = width * 0.83;
+    const basinLeft = basinX - basinRadiusX + 8;
+    const basinRight = basinX + basinRadiusX - 8;
+
+    context.save();
+    context.fillStyle = "rgba(12, 72, 76, 0.35)";
+    context.strokeStyle = "rgba(220, 237, 196, 0.82)";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.ellipse(basinX, basinY, basinRadiusX, basinRadiusY, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    context.strokeStyle = "rgba(182, 232, 205, 0.52)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(basinX, basinY + 10, basinRadiusX - 12, basinRadiusY - 13, 0, 0.16, Math.PI - 0.16);
+    context.stroke();
+
+    context.lineCap = "round";
+    context.strokeStyle = "#e1c995";
+    context.lineWidth = 19;
+    context.beginPath();
+    context.moveTo(leftVesselX + 34, vesselY);
+    context.lineTo(basinLeft, vesselY);
+    context.moveTo(basinRight, vesselY);
+    context.lineTo(rightVesselX - 34, vesselY);
+    context.stroke();
+    context.strokeStyle = "rgba(23, 86, 91, 0.96)";
+    context.lineWidth = 11;
+    context.beginPath();
+    context.moveTo(leftVesselX + 34, vesselY);
+    context.lineTo(basinLeft, vesselY);
+    context.moveTo(basinRight, vesselY);
+    context.lineTo(rightVesselX - 34, vesselY);
+    context.stroke();
+    context.restore();
+
+    drawSchematicLabel("MAIN WATER BASIN", basinX, basinY - basinRadiusY + 21);
+    drawVessel(leftVesselX, vesselY, "VESSEL A");
+    drawVessel(rightVesselX, vesselY, "VESSEL B");
+    drawPressureGauge(basinX, basinY + 8);
+  }
+
   function drawBackground() {
     const water = context.createLinearGradient(0, 0, width * 0.18, height);
     water.addColorStop(0, "#62b9ad");
@@ -261,6 +413,7 @@
     drawTidepool(width * 0.17, height * 0.9, width * 0.038, height * 0.031);
     drawTidepool(width * 0.83, height * 0.91, width * 0.045, height * 0.034);
     drawTidepool(width * 0.94, height * 0.68, width * 0.034, height * 0.029);
+    drawSystemSchematic();
 
     for (const glint of bubbles) {
       const y = glint.y + Math.sin(elapsed * 1.5 + glint.phase) * 2;
